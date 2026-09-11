@@ -321,61 +321,61 @@ include 'partials/header.php';
 
             </section>
 
-            <div class="card-header">
+            <!-- <div class="card-header">
 
-                    <div class="card-icon">
-                        <i class="fa-solid fa-palette"></i>
-                    </div>
+                <div class="card-icon">
+                    <i class="fa-solid fa-palette"></i>
+                </div>
 
-                    <div>
-                        <h2>Appearance</h2>
-                        <p>Customize how Pharmalyze looks.</p>
-                    </div>
+                <div>
+                    <h2>Appearance</h2>
+                    <p>Customize how Pharmalyze looks.</p>
+                </div>
+
+            </div>
+
+
+            <div class="appearance-row">
+
+                <div>
+
+                    <h3>Theme</h3>
+
+                    <p>
+                        Choose your preferred dashboard appearance.
+                    </p>
 
                 </div>
 
 
-                <div class="appearance-row">
+                <div class="theme-options">
 
-                    <div>
+                    <label class="theme-option active">
 
-                        <h3>Theme</h3>
+                        <input type="radio" name="theme" value="light" checked>
 
-                        <p>
-                            Choose your preferred dashboard appearance.
-                        </p>
+                        <span>
+                            <i class="fa-solid fa-sun"></i>
+                            Light
+                        </span>
 
-                    </div>
-
-
-                    <div class="theme-options">
-
-                        <label class="theme-option active">
-
-                            <input type="radio" name="theme" value="light" checked>
-
-                            <span>
-                                <i class="fa-solid fa-sun"></i>
-                                Light
-                            </span>
-
-                        </label>
+                    </label>
 
 
-                        <label class="theme-option">
+                    <label class="theme-option">
 
-                            <input type="radio" name="theme" value="dark">
+                        <input type="radio" name="theme" value="dark">
 
-                            <span>
-                                <i class="fa-solid fa-moon"></i>
-                                Dark
-                            </span>
+                        <span>
+                            <i class="fa-solid fa-moon"></i>
+                            Dark
+                        </span>
 
-                        </label>
-
-                    </div>
+                    </label>
 
                 </div>
+
+            </div>
 
             </section> -->
 

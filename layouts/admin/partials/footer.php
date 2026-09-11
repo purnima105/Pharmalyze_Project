@@ -4,6 +4,6 @@
  include 'partials/response.php';
  ?>
 
-<script src="../pharmacist/dashboard.js"></script>
+<script src="dashboard.js"></script>
 </body>
 </html>

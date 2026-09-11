@@ -16,7 +16,7 @@
 
             <div class="logo-text">
                 <span>Pharmalyze</span>
-                <small>Pharmacy Management</small>
+                <!-- <small>Pharmacy Management</small> -->
             </div>
 
         </div>
