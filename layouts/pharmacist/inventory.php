@@ -24,20 +24,14 @@ $sql = "
         b.quantity,
 
         m.min_stock_level,
-
         man.name AS manufacturer_name,
-
         m.status AS medicine_status,
         b.status AS batch_status
-
     FROM medicines m
-
     LEFT JOIN categories c
         ON m.category_id = c.id
-
     LEFT JOIN batches b
         ON m.id = b.medicine_id
-
     LEFT JOIN manufacturers man
         ON m.manufacturer_id = man.id
 ";
@@ -64,7 +58,6 @@ $stmt = mysqli_prepare($conn, $sql);
 if (!empty($search)) {
 
     $searchTerm = "%{$search}%";
-
     mysqli_stmt_bind_param(
         $stmt,
         "ssss",
@@ -156,15 +149,6 @@ $result = mysqli_stmt_get_result($stmt);
                 <?php while ($row = mysqli_fetch_assoc($result)): ?>
 
                     <tr>
-
-                        <!-- ID -->
-                        <!-- <td>
-                            
-                             // $row['id']; 
-                            
-                        </td> -->
-
-
                         <!-- Medicine -->
                         <td>
 

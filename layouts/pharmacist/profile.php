@@ -59,18 +59,11 @@ if ($pharmacyResult) {
 
 mysqli_stmt_close($stmt);
 
-?>
-
-<?php
-
 $title = "My Profile";
-
 include 'partials/header.php';
-
 ?>
 
 <link rel="stylesheet" href="../../auth/profile.css">
-
 
 <div class="profile-container">
 
@@ -389,9 +382,6 @@ include 'partials/header.php';
     </section>
 </div>
 
-
 <?php
-
 include 'partials/footer.php';
-
 ?>

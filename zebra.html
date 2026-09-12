@@ -807,48 +807,6 @@
 <body>
 
   <!-- ----------------------------------------------------
-       SIDEBAR NAVIGATION
-  ---------------------------------------------------- -->
-  <aside class="sidebar">
-    <div class="sidebar-header">
-      <div class="brand-logo"><i class="fa-solid fa-prescription-bottle-medical"></i></div>
-      <span class="brand-name">Pharmalyze</span>
-    </div>
-
-    <ul class="sidebar-menu">
-      <li>
-        <a href="#"><i class="fa-solid fa-chart-pie"></i> Dashboard</a>
-      </li>
-      <li>
-        <a href="#"><i class="fa-solid fa-boxes-stacked"></i> Inventory</a>
-      </li>
-      <li class="active">
-        <a href="#"><i class="fa-solid fa-cart-shopping"></i> Purchase</a>
-      </li>
-      <li>
-        <a href="#"><i class="fa-solid fa-file-invoice-dollar"></i> Reports</a>
-      </li>
-      <li>
-        <a href="#"><i class="fa-solid fa-bell"></i> Notifications</a>
-      </li>
-      <li>
-        <a href="#"><i class="fa-solid fa-gear"></i> Settings</a>
-      </li>
-    </ul>
-
-    <div class="sidebar-footer">
-      <ul class="sidebar-menu">
-        <li>
-          <a href="#"><i class="fa-solid fa-user-gear"></i> Profile</a>
-        </li>
-        <li>
-          <a href="#" style="color: var(--danger);"><i class="fa-solid fa-right-from-bracket"></i> Logout</a>
-        </li>
-      </ul>
-    </div>
-  </aside>
-
-  <!-- ----------------------------------------------------
        MAIN WRAPPER
   ---------------------------------------------------- -->
   <div class="main-wrapper">
@@ -944,7 +902,7 @@
           <div class="suppliers-section">
             
             <!-- FILTERS & SORTING BAR -->
-            <div class="filter-bar">
+            <div class="filter-bar"> 
               <div class="filter-options">
                 <button class="filter-btn active" id="filterAll" onclick="filterSuppliers('all')">All Suppliers</button>
                 <button class="filter-btn" id="filterVerified" onclick="filterSuppliers('verified')">
@@ -1127,47 +1085,6 @@
             </div>
           </div>
 
-          <!-- RIGHT: CART SUMMARY STICKY PANEL -->
-          <div class="cart-summary-card">
-            <div class="cart-header">
-              <span class="cart-title">
-                <i class="fa-solid fa-cart-shopping" style="color:var(--primary);"></i>
-                Purchase Cart
-              </span>
-              <span class="cart-badge" id="cartCountBadge">1 Medicine</span>
-            </div>
-
-            <div class="cart-items-list" id="cartItemList">
-              <!-- Default sample cart item -->
-              <div class="cart-item">
-                <div class="cart-item-title">Paracetamol 500mg</div>
-                <div class="cart-item-supplier">Supplier: MedSource Pharma (Batch: PCM001)</div>
-                <div class="cart-item-meta">
-                  <span>50 strips × Rs. 45</span>
-                  <strong style="color:var(--text-dark);">Rs. 2,250.00</strong>
-                </div>
-              </div>
-            </div>
-
-            <div class="cart-totals">
-              <div class="total-row">
-                <span>Total Items:</span>
-                <span id="cartTotalItems">50 strips</span>
-              </div>
-              <div class="total-row">
-                <span>Selected Suppliers:</span>
-                <span id="cartSupplierCount">1</span>
-              </div>
-              <div class="total-row grand-total">
-                <span>Estimated Total:</span>
-                <span style="color:var(--secondary);" id="cartGrandTotal">Rs. 2,250.00</span>
-              </div>
-            </div>
-
-            <button class="btn-checkout">
-              View Cart & Place Order <i class="fa-solid fa-arrow-right"></i>
-            </button>
-          </div>
 
         </div>
       </div>
