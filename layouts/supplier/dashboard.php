@@ -5,7 +5,7 @@ include '../../config/conn.php';
 ?>
 
 <!-- dashboard css -->
-<link rel="stylesheet" href="../../auth/dashboard.css">
+<link rel="stylesheet" href="../../css/dashboard.css">
 
 <div class="main-dashboard">
     <h2>Pharmacist Dashboard</h2>

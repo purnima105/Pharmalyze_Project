@@ -101,7 +101,7 @@ $result = mysqli_stmt_get_result($stmt);
 
         </div>
 
-        <a href="add_medicine" class="btn">
+        <a href="../common/add_medicine" class="btn">
             <i class="fa-solid fa-plus"></i>
             Add Medicine
         </a>
