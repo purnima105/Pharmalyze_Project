@@ -6,13 +6,38 @@ include 'partials/header.php';
 
 require_once __DIR__ . '/../../config/conn.php';
 
-$search = "";
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+/*
+|--------------------------------------------------------------------------
+| Logged-in User
+|--------------------------------------------------------------------------
+*/
+
+$userId = $_SESSION['user_id'] ?? null;
+$userRole = $_SESSION['user_role'] ?? null;
+
+if (!$userId || !$userRole) {
+    die("Unauthorized access.");
+}
+
+$search = trim($_GET['search'] ?? "");
+
+
+/*
+|--------------------------------------------------------------------------
+| Base Inventory Query
+|--------------------------------------------------------------------------
+*/
 
 $sql = "
     SELECT
         m.id,
         m.generic_name,
         m.brand_name,
+
         c.name AS category_name,
 
         b.id AS batch_id,
@@ -24,21 +49,72 @@ $sql = "
         b.quantity,
 
         m.min_stock_level,
+
         man.name AS manufacturer_name,
+
         m.status AS medicine_status,
         b.status AS batch_status
+
     FROM medicines m
+
     LEFT JOIN categories c
         ON m.category_id = c.id
-    LEFT JOIN batches b
+
+    INNER JOIN batches b
         ON m.id = b.medicine_id
+
     LEFT JOIN manufacturers man
         ON m.manufacturer_id = man.id
 ";
 
-if (!empty($_GET['search'])) {
 
-    $search = trim($_GET['search']);
+/*
+|--------------------------------------------------------------------------
+| Role-Based Inventory Filter
+|--------------------------------------------------------------------------
+*/
+
+if ($userRole === 'Pharmacist') {
+
+    /*
+     * Find the pharmacy belonging to the logged-in pharmacist
+     */
+    $sql .= "
+        INNER JOIN pharmacies_medicine pm
+            ON b.id = pm.batch_id
+
+        INNER JOIN pharmacies p
+            ON pm.p_id = p.id
+            AND p.user_id = ?
+    ";
+
+} elseif ($userRole === 'Supplier') {
+
+    /*
+     * Find the supply company belonging to the logged-in supplier
+     */
+    $sql .= "
+        INNER JOIN supplier_medicine sm
+            ON b.id = sm.batch_id
+
+        INNER JOIN supply_companies sc
+            ON sm.s_id = sc.id
+            AND sc.user_id = ?
+    ";
+
+} else {
+    die("Invalid user role.");
+
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| Search Filter
+|--------------------------------------------------------------------------
+*/
+
+if (!empty($search)) {
 
     $sql .= "
         WHERE
@@ -49,22 +125,59 @@ if (!empty($_GET['search'])) {
     ";
 }
 
+
+/*
+|--------------------------------------------------------------------------
+| Ordering
+|--------------------------------------------------------------------------
+*/
+
 $sql .= "
-    ORDER BY m.brand_name ASC, b.expiry_date ASC
+    ORDER BY
+        m.brand_name ASC,
+        b.expiry_date ASC
 ";
 
+
+/*
+|--------------------------------------------------------------------------
+| Prepare Query
+|--------------------------------------------------------------------------
+*/
+
 $stmt = mysqli_prepare($conn, $sql);
+
+if (!$stmt) {
+    die("Database query preparation failed: " . mysqli_error($conn));
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| Bind Parameters
+|--------------------------------------------------------------------------
+*/
 
 if (!empty($search)) {
 
     $searchTerm = "%{$search}%";
+
     mysqli_stmt_bind_param(
         $stmt,
-        "ssss",
+        "sssss",
+        $userId,
         $searchTerm,
         $searchTerm,
         $searchTerm,
         $searchTerm
+    );
+
+} else {
+
+    mysqli_stmt_bind_param(
+        $stmt,
+        "s",
+        $userId
     );
 }
 

@@ -1,322 +1,631 @@
 <?php
 
 $title = "Add Medicine";
-require_once __DIR__ . "/../../config/conn.php";
+require_once __DIR__ . '/../../config/conn.php';
 
 $message = "";
 $error = "";
 
-//  Fetch Categories
-$categories = $conn->query("
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+/*
+|--------------------------------------------------------------------------
+| CHECK LOGIN
+|--------------------------------------------------------------------------
+*/
+if (!isset($_SESSION['user_id'], $_SESSION['user_role'])) {
+    header("Location: ../../login.php");
+    exit;
+}
+
+$user_id = (int) $_SESSION['user_id'];
+$user_role = trim($_SESSION['user_role']);
+
+/*
+|--------------------------------------------------------------------------
+| ALLOW ONLY PHARMACIST AND SUPPLIER
+|--------------------------------------------------------------------------
+*/
+if ($user_role !== 'Pharmacist' && $user_role !== 'Supplier') {
+    die("You are not authorized to add medicine.");
+}
+
+/*
+|--------------------------------------------------------------------------
+| FIND PHARMACY / SUPPLIER BELONGING TO LOGGED-IN USER
+|--------------------------------------------------------------------------
+*/
+$owner_id = null;
+
+if ($user_role === 'Pharmacist') {
+
+    $stmt = $conn->prepare("
+        SELECT id
+        FROM pharmacies
+        WHERE user_id = ?
+          AND status = 'active'
+        LIMIT 1
+    ");
+
+    $stmt->bind_param("i", $user_id);
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+    $owner = $result->fetch_assoc();
+
+    $stmt->close();
+
+    if (!$owner) {
+        die("No active pharmacy is associated with this account.");
+    }
+
+    $owner_id = (int) $owner['id'];
+
+} elseif ($user_role === 'Supplier') {
+
+    $stmt = $conn->prepare("
+        SELECT id
+        FROM supply_companies
+        WHERE user_id = ?
+          AND status = 'active'
+        LIMIT 1
+    ");
+
+    $stmt->bind_param("i", $user_id);
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+    $owner = $result->fetch_assoc();
+
+    $stmt->close();
+
+    if (!$owner) {
+        die("No active supply company is associated with this account.");
+    }
+
+    $owner_id = (int) $owner['id'];
+}
+/*
+|--------------------------------------------------------------------------
+| FETCH CATEGORIES
+|--------------------------------------------------------------------------
+*/
+/*
+|--------------------------------------------------------------------------
+| FETCH CATEGORIES
+|--------------------------------------------------------------------------
+*/
+
+$categories_result = $conn->query("
     SELECT id, name
     FROM categories
     WHERE status = 'active'
-    ORDER BY name
+    ORDER BY name ASC
 ");
 
-//  Fetch Dosage Forms
-$dosageForms = $conn->query("
+if (!$categories_result) {
+    die("Failed to load categories: " . $conn->error);
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| FETCH DOSAGE FORMS
+|--------------------------------------------------------------------------
+*/
+
+$df_result = $conn->query("
     SELECT id, name
     FROM dosage_forms
     WHERE status = 'active'
-    ORDER BY name
+    ORDER BY name ASC
 ");
 
-// Fetch Manufacturers
-$manufacturers = $conn->query("
+if (!$df_result) {
+    die("Failed to load dosage forms: " . $conn->error);
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| FETCH MANUFACTURERS
+|--------------------------------------------------------------------------
+*/
+
+$m_result = $conn->query("
     SELECT id, name
     FROM manufacturers
     WHERE status = 'active'
-    ORDER BY name
+    ORDER BY name ASC
 ");
 
-//  Keep Old Form Values
-function old($key, $default = "")
-{
-    return htmlspecialchars($_POST[$key] ?? $default);
+if (!$m_result) {
+    die("Failed to load manufacturers: " . $conn->error);
 }
 
-//  Form Submission
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    // Medicine Information
+
+/*
+|--------------------------------------------------------------------------
+| OLD FORM HELPER
+|--------------------------------------------------------------------------
+*/
+function old($field)
+{
+    return htmlspecialchars($_POST[$field] ?? '', ENT_QUOTES, 'UTF-8');
+}
+
+/*
+|--------------------------------------------------------------------------
+| FORM SUBMISSION
+|--------------------------------------------------------------------------
+*/
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    /*
+    |--------------------------------------------------------------------------
+    | MEDICINE DATA
+    |--------------------------------------------------------------------------
+    */
+
     $generic_name = trim($_POST['generic_name'] ?? '');
     $brand_name = trim($_POST['brand_name'] ?? '');
+
     $category_id = (int) ($_POST['category_id'] ?? 0);
     $dosage_form_id = (int) ($_POST['dosage_form_id'] ?? 0);
     $manufacturer_id = (int) ($_POST['manufacturer_id'] ?? 0);
+
     $description = trim($_POST['description'] ?? '');
     $strength = trim($_POST['strength'] ?? '');
-    $pack_size = (
-        isset($_POST['pack_size_per_strip']) &&
-        $_POST['pack_size_per_strip'] !== ''
-    )
+
+    $pack_size_per_strip = !empty($_POST['pack_size_per_strip'])
         ? (int) $_POST['pack_size_per_strip']
         : null;
 
-    $min_stock = (int) ($_POST['min_stock_level'] ?? 10);
+    $min_stock_level = isset($_POST['min_stock_level'])
+        ? (int) $_POST['min_stock_level']
+        : 10;
 
     $medicine_status = $_POST['medicine_status'] ?? 'active';
 
-    //  Batch Information
+
+    /*
+    |--------------------------------------------------------------------------
+    | BATCH DATA
+    |--------------------------------------------------------------------------
+    */
+
     $batch_number = trim($_POST['batch_number'] ?? '');
 
-    $quantity = (int) ($_POST['quantity'] ?? 0);
+    $quantity = isset($_POST['quantity'])
+        ? (int) $_POST['quantity']
+        : 0;
 
-    $mfg_date = !empty($_POST['mfg_date'])
-        ? $_POST['mfg_date']
-        : null;
+    $mfg_date = $_POST['mfg_date'] ?? '';
+    $expiry_date = $_POST['expiry_date'] ?? '';
 
-    $expiry_date = !empty($_POST['expiry_date'])
-        ? $_POST['expiry_date']
-        : null;
+    $cost_price = isset($_POST['cost_price'])
+        ? (float) $_POST['cost_price']
+        : 0;
 
-    $cost_price = (float) ($_POST['cost_price'] ?? 0);
-    $selling_price = (float) ($_POST['selling_price'] ?? 0);
+    $selling_price = isset($_POST['selling_price'])
+        ? (float) $_POST['selling_price']
+        : 0;
+
     $batch_status = $_POST['batch_status'] ?? 'active';
 
-    //  Validation
+
+    /*
+    |--------------------------------------------------------------------------
+    | VALIDATION
+    |--------------------------------------------------------------------------
+    */
+
+    $errors = [];
+
+    if ($generic_name === '') {
+        $errors[] = "Generic name is required.";
+    }
+
+    if ($brand_name === '') {
+        $errors[] = "Brand name is required.";
+    }
+
+    if ($category_id <= 0) {
+        $errors[] = "Please select a category.";
+    }
+
+    if ($dosage_form_id <= 0) {
+        $errors[] = "Please select a dosage form.";
+    }
+
+    if ($manufacturer_id <= 0) {
+        $errors[] = "Please select a manufacturer.";
+    }
+
+    if ($batch_number === '') {
+        $errors[] = "Batch number is required.";
+    }
+
+    if ($quantity < 0) {
+        $errors[] = "Quantity cannot be negative.";
+    }
+
+    if ($cost_price < 0) {
+        $errors[] = "Cost price cannot be negative.";
+    }
+
+    if ($selling_price < 0) {
+        $errors[] = "Selling price cannot be negative.";
+    }
+
+    if ($selling_price < $cost_price) {
+        $errors[] = "Selling price cannot be less than cost price.";
+    }
+
+    if ($mfg_date === '') {
+        $errors[] = "Manufacturing date is required.";
+    }
+
+    if ($expiry_date === '') {
+        $errors[] = "Expiry date is required.";
+    }
+
     if (
-        empty($generic_name) ||
-        empty($brand_name) ||
-        $category_id <= 0 ||
-        $dosage_form_id <= 0 ||
-        $manufacturer_id <= 0 ||
-        empty($batch_number)
-    ) {
-
-        $error = "Please fill all required fields.";
-
-    } elseif ($quantity < 0) {
-
-        $error = "Quantity cannot be negative.";
-
-    } elseif ($cost_price <= 0 || $selling_price <= 0) {
-
-        $error = "Cost price and selling price must be greater than 0.";
-
-    } elseif ($selling_price < $cost_price) {
-
-        $error = "Selling price cannot be lower than cost price.";
-
-    } elseif (
-        !empty($mfg_date) &&
-        !empty($expiry_date) &&
+        $mfg_date !== '' &&
+        $expiry_date !== '' &&
         $expiry_date <= $mfg_date
     ) {
+        $errors[] = "Expiry date must be after manufacturing date.";
+    }
 
-        $error = "Expiry date must be after manufacturing date.";
+
+    /*
+    |--------------------------------------------------------------------------
+    | IMAGE UPLOAD
+    |--------------------------------------------------------------------------
+    */
+
+    $image_name = null;
+
+    if (
+        isset($_FILES['image']) &&
+        $_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE
+    ) {
+
+        if ($_FILES['image']['error'] !== UPLOAD_ERR_OK) {
+            $errors[] = "There was an error uploading the image.";
+        } else {
+
+            $allowed_extensions = [
+                'jpg',
+                'jpeg',
+                'png',
+                'webp'
+            ];
+
+            $original_name = $_FILES['image']['name'];
+            $extension = strtolower(
+                pathinfo($original_name, PATHINFO_EXTENSION)
+            );
+
+            if (!in_array($extension, $allowed_extensions, true)) {
+
+                $errors[] =
+                    "Only JPG, JPEG, PNG and WEBP images are allowed.";
+
+            } else {
+
+                $image_name =
+                    time() . '_' .
+                    uniqid() . '.' .
+                    $extension;
+            }
+        }
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | STOP IF VALIDATION ERROR
+    |--------------------------------------------------------------------------
+    */
+
+    if (!empty($errors)) {
+
+        foreach ($errors as $error) {
+            echo "<p style='color:red;'>" .
+                htmlspecialchars($error) .
+                "</p>";
+        }
 
     } else {
 
-        // Image Upload
-        $imageName = null;
+        /*
+        |--------------------------------------------------------------------------
+        | START TRANSACTION
+        |--------------------------------------------------------------------------
+        */
 
-        if (!empty($_FILES['image']['name'])) {
+        $conn->begin_transaction();
+        try {
+            /*
+            |--------------------------------------------------------------------------
+            | CHECK DUPLICATE BATCH
+            |--------------------------------------------------------------------------
+            |
+            */
 
-            $uploadDir = "../../uploads/medicines/";
+            $stmt = $conn->prepare("
+                SELECT id
+                FROM batches
+                WHERE batch_number = ?
+                LIMIT 1
+            ");
 
-            if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0777, true);
-            }
+            $stmt->bind_param("s", $batch_number);
+            $stmt->execute();
 
-            $extension = pathinfo(
-                $_FILES["image"]["name"],
-                PATHINFO_EXTENSION
-            );
+            $duplicate_result = $stmt->get_result();
 
-            $imageName = time() . "_" . uniqid() . "." . $extension;
+            if ($duplicate_result->num_rows > 0) {
 
-            $uploadSuccess = move_uploaded_file(
-                $_FILES["image"]["tmp_name"],
-                $uploadDir . $imageName
-            );
-
-            if (!$uploadSuccess) {
-                $error = "Failed to upload medicine image.";
-            }
-        }
-
-        //  Insert Medicine + Batch
-        if (empty($error)) {
-
-            try {
-                // Start Transaction
-                $conn->begin_transaction();
-                // //  Find Manufacturer
-                // $manufacturerStmt = $conn->prepare("
-                //     SELECT id
-                //     FROM manufacturers
-                //     WHERE name = ?
-                //     LIMIT 1
-                // ");
-
-                // $manufacturerStmt->bind_param(
-                //     "s",
-                //     $manufacturer_name
-                // );
-                // $manufacturerStmt->execute();
-                // $manufacturerResult =
-                //     $manufacturerStmt->get_result();
-
-                // if ($manufacturerResult->num_rows > 0) {
-                //     $manufacturerRow = $manufacturerResult->fetch_assoc();
-                //     $manufacturer_id = (int) $manufacturerRow['id'];
-                // } else {
-                //     //  New manufacturer
-                //     $insertManufacturer = $conn->prepare("
-                //         INSERT INTO manufacturers
-                //         (
-                //             name,
-                //             status
-                //         )
-                //         VALUES
-                //         (?, 'active')
-                //     ");
-
-                //     $insertManufacturer->bind_param("s", $manufacturer_name);
-
-                //     if (!$insertManufacturer->execute()) {
-
-                //         throw new Exception(
-                //             "Failed to add manufacturer: " .
-                //             $insertManufacturer->error
-                //         );
-                //     }
-
-                //     $manufacturer_id =
-                //         $conn->insert_id;
-
-                //     $insertManufacturer->close();
-                // }
-
-                // $manufacturerStmt->close();
-
-                // Check Duplicate Batch
-                $checkBatch = $conn->prepare("
-                    SELECT id
-                    FROM batches
-                    WHERE batch_number = ?
-                    LIMIT 1
-                ");
-
-                $checkBatch->bind_param(
-                    "s",
-                    $batch_number
+                $stmt->close();
+                throw new Exception(
+                    "This batch number already exists."
                 );
+            }
 
-                $checkBatch->execute();
-
-                $batchResult =
-                    $checkBatch->get_result();
+            $stmt->close();
 
 
-                if ($batchResult->num_rows > 0) {
+            /*
+            |--------------------------------------------------------------------------
+            | INSERT MEDICINE
+            |--------------------------------------------------------------------------
+            */
 
-                    throw new Exception(
-                        "This batch number already exists."
-                    );
-                }
-                $checkBatch->close();
+            $stmt = $conn->prepare("
+                INSERT INTO medicines
+                (
+                    category_id,
+                    dosage_form_id,
+                    manufacturer_id,
+                    generic_name,
+                    brand_name,
+                    description,
+                    strength,
+                    pack_size_per_strip,
+                    image,
+                    min_stock_level,
+                    status,
+                    created_by
+                )
+                VALUES
+                (
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                )
+            ");
 
-                //  Insert Medicine
+            $stmt->bind_param(
+                "iiissssisisi",
+                $category_id,
+                $dosage_form_id,
+                $manufacturer_id,
+                $generic_name,
+                $brand_name,
+                $description,
+                $strength,
+                $pack_size_per_strip,
+                $image_name,
+                $min_stock_level,
+                $medicine_status,
+                $user_id
+            );
+
+            if (!$stmt->execute()) {
+                throw new Exception(
+                    "Failed to add medicine: " .
+                    $stmt->error
+                );
+            }
+
+            $medicine_id = $stmt->insert_id;
+
+            $stmt->close();
+
+
+            /*
+            |--------------------------------------------------------------------------
+            | INSERT BATCH
+            |--------------------------------------------------------------------------
+            */
+
+            $stmt = $conn->prepare("
+                INSERT INTO batches
+                (
+                    medicine_id,
+                    batch_number,
+                    mfg_date,
+                    expiry_date,
+                    cost_price,
+                    selling_price,
+                    quantity,
+                    status,
+                    created_by
+                )
+                VALUES
+                (
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?
+                )
+            ");
+
+            $stmt->bind_param(
+                "isssddisi",
+                $medicine_id,
+                $batch_number,
+                $mfg_date,
+                $expiry_date,
+                $cost_price,
+                $selling_price,
+                $quantity,
+                $batch_status,
+                $user_id
+            );
+
+            if (!$stmt->execute()) {
+                throw new Exception(
+                    "Failed to add batch: " .
+                    $stmt->error
+                );
+            }
+
+            $batch_id = $stmt->insert_id;
+
+            $stmt->close();
+
+            if ($user_role === 'Pharmacist') {
+
+                /*
+                |--------------------------------------------------------------------------
+                | PHARMACIST
+                |--------------------------------------------------------------------------
+                */
 
                 $stmt = $conn->prepare("
-                    INSERT INTO medicines
+                    INSERT INTO pharmacies_medicine
                     (
-                        category_id,
-                        dosage_form_id,
-                        manufacturer_id,
-                        generic_name,
-                        brand_name,
-                        description,
-                        strength,
-                        pack_size_per_strip,
-                        image,
-                        min_stock_level,
-                        status
+                        p_id,
+                        batch_id
                     )
                     VALUES
                     (
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                        ?, ?
                     )
                 ");
 
                 $stmt->bind_param(
-                    "iiissssisis",
-                    $category_id,
-                    $dosage_form_id,
-                    $manufacturer_id,
-                    $generic_name,
-                    $brand_name,
-                    $description,
-                    $strength,
-                    $pack_size,
-                    $imageName,
-                    $min_stock,
-                    $medicine_status
+                    "ii",
+                    $owner_id,
+                    $batch_id
                 );
 
                 if (!$stmt->execute()) {
-
                     throw new Exception(
-                        "Failed to add medicine: " .
+                        "Failed to link medicine to pharmacy: " .
                         $stmt->error
                     );
                 }
 
-                $medicine_id = $conn->insert_id;
                 $stmt->close();
 
-                //  Insert Batch
-                $batchStmt = $conn->prepare("
-                    INSERT INTO batches
+            } elseif ($user_role === 'Supplier') {
+
+                /*
+                |--------------------------------------------------------------------------
+                | SUPPLIER
+                |--------------------------------------------------------------------------
+                */
+
+                $stmt = $conn->prepare("
+                    INSERT INTO supplier_medicine
                     (
-                        medicine_id,
-                        batch_number,
-                        mfg_date,
-                        expiry_date,
-                        cost_price,
-                        selling_price,
-                        quantity,
-                        status
+                        s_id,
+                        batch_id
                     )
                     VALUES
-                    (?, ?, ?, ?, ?, ?, ?, ?)
+                    (
+                        ?, ?
+                    )
                 ");
 
-                $batchStmt->bind_param(
-                    "isssddis",
-                    $medicine_id,
-                    $batch_number,
-                    $mfg_date,
-                    $expiry_date,
-                    $cost_price,
-                    $selling_price,
-                    $quantity,
-                    $batch_status
+                $stmt->bind_param(
+                    "ii",
+                    $owner_id,
+                    $batch_id
                 );
 
-                if (!$batchStmt->execute()) {
+                if (!$stmt->execute()) {
                     throw new Exception(
-                        "Failed to add batch: " .
-                        $batchStmt->error
+                        "Failed to link medicine to supplier: " .
+                        $stmt->error
                     );
                 }
-                $batchStmt->close();
-                //  Commit Transaction
 
-                $conn->commit();
-                $message =
-                    "Medicine and batch added successfully.";
-                $_POST = [];
-            } catch (Exception $e) {
-                $conn->rollback();
-                $error = $e->getMessage();
+                $stmt->close();
             }
+
+            /*
+            |--------------------------------------------------------------------------
+            | MOVE UPLOADED IMAGE
+            |--------------------------------------------------------------------------
+            */
+
+            if ($image_name !== null) {
+
+                $upload_directory =
+                    __DIR__ . '/../../uploads/medicines/';
+
+                if (!is_dir($upload_directory)) {
+                    mkdir(
+                        $upload_directory,
+                        0777,
+                        true
+                    );
+                }
+
+                $image_path =
+                    $upload_directory . $image_name;
+
+                if (
+                    !move_uploaded_file(
+                        $_FILES['image']['tmp_name'],
+                        $image_path
+                    )
+                ) {
+
+                    throw new Exception(
+                        "Failed to save medicine image."
+                    );
+                }
+            }
+
+            $conn->commit();
+
+            /*
+            |--------------------------------------------------------------------------
+            | SUCCESS
+            |--------------------------------------------------------------------------
+            */
+
+            $_SESSION['success_message'] = "Medicine added successfully.";
+
+            if ($user_role === 'Pharmacist') {
+                header("Location: ../pharmacist/inventory");
+                exit;
+            }
+
+            if ($user_role === 'Supplier') {
+                header("Location: ../supplier/inventory");
+                exit;
+            }
+
+        } catch (Exception $e) {
+
+            /*
+            |--------------------------------------------------------------------------
+            | ROLLBACK
+            |--------------------------------------------------------------------------
+            */
+
+            $conn->rollback();
+
+            echo "<p style='color:red;'>" .
+                htmlspecialchars($e->getMessage()) .
+                "</p>";
         }
     }
 }
-
 ?>
 
 <style>
@@ -864,13 +1173,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     <h2 class="title">Add Medicine</h2>
 
-
     <?php if ($message): ?>
-
         <div style="color:green;margin-bottom:20px;">
             <?= htmlspecialchars($message) ?>
         </div>
-
     <?php endif; ?>
 
 
@@ -886,81 +1192,53 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     <form action="" method="POST" enctype="multipart/form-data">
 
         <div class="grid">
-
-
             <!-- Generic Name -->
             <div class="input-group">
-
                 <label>Generic Name</label>
-
                 <input type="text" name="generic_name" value="<?= old('generic_name') ?>" required>
-
             </div>
-
 
             <!-- Brand Name -->
             <div class="input-group">
-
                 <label>Brand Name</label>
-
                 <input type="text" name="brand_name" value="<?= old('brand_name') ?>" required>
-
             </div>
-
 
             <!-- Category -->
             <div class="input-group">
-
                 <label>Category</label>
-
                 <select name="category_id" required>
-
                     <option value="">
                         Select Category
                     </option>
-
-                    <?php while ($row = $categories->fetch_assoc()): ?>
-
+                    <?php while ($row = $categories_result->fetch_assoc()): ?>
                         <option value="<?= $row['id'] ?>" <?= old('category_id') == $row['id']
                               ? 'selected'
                               : '' ?>>
                             <?= htmlspecialchars($row['name']) ?>
                         </option>
-
                     <?php endwhile; ?>
-
                 </select>
-
             </div>
 
 
             <!-- Dosage Form -->
             <div class="input-group">
-
                 <label>Dosage Form</label>
-
                 <select name="dosage_form_id" id="dosage_form" required>
-
                     <option value="">
                         Select Dosage Form
                     </option>
-
-                    <?php while ($row = $dosageForms->fetch_assoc()): ?>
-
+                    <?php while ($row = $df_result->fetch_assoc()): ?>
                         <option value="<?= $row['id'] ?>" <?= old('dosage_form_id') == $row['id']
                               ? 'selected'
                               : '' ?>>
                             <?= htmlspecialchars($row['name']) ?>
                         </option>
-
                     <?php endwhile; ?>
-
                 </select>
-
             </div>
 
-
-            <!-- Manufacturer -->
             <!-- Manufacturer -->
             <div class="input-group">
                 <label>Manufacturer</label>
@@ -969,7 +1247,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     <select name="manufacturer_id" required>
                         <option value="">Select Manufacturer</option>
 
-                        <?php while ($row = $manufacturers->fetch_assoc()): ?>
+                        <?php while ($row = $m_result->fetch_assoc()): ?>
                             <option value="<?= $row['id'] ?>" <?= old('manufacturer_id') == $row['id'] ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($row['name']) ?>
                             </option>
@@ -1020,7 +1298,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             <div class="input-group">
 
                 <label>Quantity</label>
-
                 <input type="number" name="quantity" min="0" value="<?= old('quantity', 0) ?>" required>
 
             </div>
@@ -1030,7 +1307,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             <div class="input-group">
 
                 <label>Minimum Stock Level</label>
-
                 <input type="number" name="min_stock_level" min="0" value="<?= old('min_stock_level', 10) ?>" required>
 
             </div>

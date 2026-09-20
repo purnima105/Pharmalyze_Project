@@ -1,26 +1,26 @@
 <?php
-session_start();
+
+$title = "Purchase";
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 require_once __DIR__ . "/../../config/conn.php";
 
-/*
-|--------------------------------------------------------------------------
-| LOGIN CHECK
-|--------------------------------------------------------------------------
-*/
+/* ---------------------------------------------------------
+   LOGIN CHECK
+--------------------------------------------------------- */
 if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
+    header("Location: ../../login.php");
     exit;
 }
 
 $user_id = (int) $_SESSION['user_id'];
 
-/*
-|--------------------------------------------------------------------------
-| GET LOGGED-IN USER
-|--------------------------------------------------------------------------
-*/
-$user = null;
-
+/* ---------------------------------------------------------
+   GET LOGGED-IN USER + ROLE
+--------------------------------------------------------- */
 $userStmt = $conn->prepare("
     SELECT
         u.id,
@@ -29,11 +29,16 @@ $userStmt = $conn->prepare("
         u.role_id,
         r.role_name
     FROM users u
-    INNER JOIN roles r ON r.id = u.role_id
+    INNER JOIN roles r
+        ON r.id = u.role_id
     WHERE u.id = ?
       AND u.status = 'active'
     LIMIT 1
 ");
+
+if (!$userStmt) {
+    die("User query preparation failed: " . $conn->error);
+}
 
 $userStmt->bind_param("i", $user_id);
 $userStmt->execute();
@@ -41,29 +46,42 @@ $userStmt->execute();
 $userResult = $userStmt->get_result();
 $user = $userResult->fetch_assoc();
 
+$userStmt->close();
+
 if (!$user) {
     session_destroy();
-    header("Location: login.php");
+    header("Location: ../../login.php");
     exit;
 }
 
+$userRole = strtolower(trim($user['role_name']));
+
 /*
 |--------------------------------------------------------------------------
-| GET PHARMACY
+| PURCHASE PAGE IS FOR PHARMACISTS
 |--------------------------------------------------------------------------
 */
-$pharmacy = null;
+if ($userRole !== 'pharmacist') {
+    die("Access denied. Only pharmacists can access the purchase page.");
+}
 
+/* ---------------------------------------------------------
+   GET PHARMACY OF LOGGED-IN USER
+--------------------------------------------------------- */
 $pharmacyStmt = $conn->prepare("
     SELECT
         id,
         name,
-        logo
+        status
     FROM pharmacies
     WHERE user_id = ?
       AND status = 'active'
     LIMIT 1
 ");
+
+if (!$pharmacyStmt) {
+    die("Pharmacy query preparation failed: " . $conn->error);
+}
 
 $pharmacyStmt->bind_param("i", $user_id);
 $pharmacyStmt->execute();
@@ -71,322 +89,92 @@ $pharmacyStmt->execute();
 $pharmacyResult = $pharmacyStmt->get_result();
 $pharmacy = $pharmacyResult->fetch_assoc();
 
+$pharmacyStmt->close();
+
 if (!$pharmacy) {
     die("No active pharmacy is associated with this account.");
 }
 
 $pharmacy_id = (int) $pharmacy['id'];
 
-/*
-|--------------------------------------------------------------------------
-| CART
-|--------------------------------------------------------------------------
-| For now cart is stored in session.
-| Later this can be moved into a cart/cart_items database table.
-|--------------------------------------------------------------------------
-*/
-if (!isset($_SESSION['purchase_cart'])) {
-    $_SESSION['purchase_cart'] = [];
+/* ---------------------------------------------------------
+   SEARCH
+--------------------------------------------------------- */
+$search = isset($_GET['search'])
+    ? trim($_GET['search'])
+    : '';
+
+/* ---------------------------------------------------------
+   SORT
+--------------------------------------------------------- */
+$sort = isset($_GET['sort'])
+    ? $_GET['sort']
+    : 'price-asc';
+
+switch ($sort) {
+
+    case 'price-desc':
+        $orderBy = "b.cost_price DESC";
+        break;
+
+    case 'expiry-asc':
+        $orderBy = "b.expiry_date ASC";
+        break;
+
+    case 'expiry-desc':
+        $orderBy = "b.expiry_date DESC";
+        break;
+
+    case 'price-asc':
+    default:
+        $orderBy = "b.cost_price ASC";
+        break;
 }
 
-/*
-|--------------------------------------------------------------------------
-| REMOVE CART ITEM
-|--------------------------------------------------------------------------
-*/
-if (isset($_GET['remove_cart'])) {
-
-    $cartKey = $_GET['remove_cart'];
-
-    if (isset($_SESSION['purchase_cart'][$cartKey])) {
-        unset($_SESSION['purchase_cart'][$cartKey]);
-    }
-
-    header("Location: purchase.php");
-    exit;
-}
-
-/*
-|--------------------------------------------------------------------------
-| ADD TO CART
-|--------------------------------------------------------------------------
-*/
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_to_cart'])) {
-
-    $supplier_id = filter_input(INPUT_POST, 'supplier_id', FILTER_VALIDATE_INT);
-    $batch_id = filter_input(INPUT_POST, 'batch_id', FILTER_VALIDATE_INT);
-    $quantity = filter_input(INPUT_POST, 'quantity', FILTER_VALIDATE_INT);
-
-    if (!$supplier_id || !$batch_id || !$quantity || $quantity <= 0) {
-        $_SESSION['purchase_error'] = "Please enter a valid purchase quantity.";
-        header("Location: purchase.php");
-        exit;
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Get supplier + batch information
-    |--------------------------------------------------------------------------
-    */
-    $cartStmt = $conn->prepare("
-        SELECT
-            sm.s_id AS supplier_id,
-            sm.batch_id,
-            sm.price,
-            sm.available_quantity,
-            sm.min_order_quantity,
-            sm.delivery_days,
-            sm.discount_percent,
-
-            sc.name AS supplier_name,
-
-            b.batch_number,
-            b.mfg_date,
-            b.expiry_date,
-
-            m.id AS medicine_id,
-            m.brand_name,
-            m.generic_name,
-            m.strength,
-            m.pack_size_per_strip
-
-        FROM supplier_medicine sm
-
-        INNER JOIN supply_companies sc
-            ON sc.id = sm.s_id
-
-        INNER JOIN batches b
-            ON b.id = sm.batch_id
-
-        INNER JOIN medicines m
-            ON m.id = b.medicine_id
-
-        WHERE sm.s_id = ?
-          AND sm.batch_id = ?
-          AND sc.status = 'active'
-          AND b.status = 'active'
-          AND m.status = 'active'
-
-        LIMIT 1
-    ");
-
-    $cartStmt->bind_param(
-        "ii",
-        $supplier_id,
-        $batch_id
-    );
-
-    $cartStmt->execute();
-
-    $cartResult = $cartStmt->get_result();
-    $cartData = $cartResult->fetch_assoc();
-
-    if (!$cartData) {
-        $_SESSION['purchase_error'] = "Supplier or batch is no longer available.";
-        header("Location: purchase.php");
-        exit;
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Validate quantity
-    |--------------------------------------------------------------------------
-    */
-    if ($quantity < (int) $cartData['min_order_quantity']) {
-
-        $_SESSION['purchase_error'] =
-            "Minimum order quantity is " .
-            $cartData['min_order_quantity'] . ".";
-
-        header("Location: purchase.php");
-        exit;
-    }
-
-    if ($quantity > (int) $cartData['available_quantity']) {
-
-        $_SESSION['purchase_error'] =
-            "Only " .
-            $cartData['available_quantity'] .
-            " units are available.";
-
-        header("Location: purchase.php");
-        exit;
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Calculate discount
-    |--------------------------------------------------------------------------
-    */
-    $price = (float) $cartData['price'];
-    $discountPercent = (float) $cartData['discount_percent'];
-
-    $discountAmountPerUnit =
-        $price * ($discountPercent / 100);
-
-    $finalUnitPrice =
-        $price - $discountAmountPerUnit;
-
-    /*
-    |--------------------------------------------------------------------------
-    | Cart key
-    |--------------------------------------------------------------------------
-    | Same batch from same supplier = same cart item.
-    |--------------------------------------------------------------------------
-    */
-    $cartKey = $supplier_id . '_' . $batch_id;
-
-    /*
-    |--------------------------------------------------------------------------
-    | If item already exists, increase quantity
-    |--------------------------------------------------------------------------
-    */
-    if (isset($_SESSION['purchase_cart'][$cartKey])) {
-
-        $newQuantity =
-            $_SESSION['purchase_cart'][$cartKey]['quantity']
-            + $quantity;
-
-        if ($newQuantity > (int) $cartData['available_quantity']) {
-
-            $_SESSION['purchase_error'] =
-                "You cannot add more than " .
-                $cartData['available_quantity'] .
-                " units.";
-
-            header("Location: purchase.php");
-            exit;
-        }
-
-        $_SESSION['purchase_cart'][$cartKey]['quantity'] =
-            $newQuantity;
-
-    } else {
-
-        $_SESSION['purchase_cart'][$cartKey] = [
-
-            'supplier_id' => (int) $cartData['supplier_id'],
-
-            'supplier_name' =>
-                $cartData['supplier_name'],
-
-            'batch_id' =>
-                (int) $cartData['batch_id'],
-
-            'batch_number' =>
-                $cartData['batch_number'],
-
-            'medicine_id' =>
-                (int) $cartData['medicine_id'],
-
-            'brand_name' =>
-                $cartData['brand_name'],
-
-            'generic_name' =>
-                $cartData['generic_name'],
-
-            'strength' =>
-                $cartData['strength'],
-
-            'quantity' =>
-                $quantity,
-
-            'price' =>
-                $price,
-
-            'discount_percent' =>
-                $discountPercent,
-
-            'final_unit_price' =>
-                $finalUnitPrice,
-
-            'delivery_days' =>
-                (int) $cartData['delivery_days']
-        ];
-    }
-
-    $_SESSION['purchase_success'] =
-        "Medicine added to purchase cart.";
-
-    header("Location: purchase.php");
-    exit;
-}
-
-/*
-|--------------------------------------------------------------------------
-| SEARCH
-|--------------------------------------------------------------------------
-*/
-$search = trim($_GET['search'] ?? '');
-
-$filter = $_GET['filter'] ?? 'all';
-
-$sort = $_GET['sort'] ?? 'price-asc';
-
-/*
-|--------------------------------------------------------------------------
-| GET SELECTED MEDICINE
-|--------------------------------------------------------------------------
-*/
+/* ---------------------------------------------------------
+   MEDICINE SEARCH RESULT
+--------------------------------------------------------- */
 $medicine = null;
 $suppliers = [];
+$currentStock = 0;
 
 if ($search !== '') {
 
     /*
     |--------------------------------------------------------------------------
-    | Find medicine
+    | FIND MEDICINE
     |--------------------------------------------------------------------------
     */
     $medicineStmt = $conn->prepare("
         SELECT
             m.id,
-            m.brand_name,
             m.generic_name,
-            m.description,
+            m.brand_name,
             m.strength,
             m.pack_size_per_strip,
-            m.image,
-            m.min_stock_level,
-
             c.name AS category_name,
-            df.name AS dosage_form,
-            mf.name AS manufacturer_name
-
+            df.name AS dosage_form_name
         FROM medicines m
-
-        INNER JOIN categories c
+        LEFT JOIN categories c
             ON c.id = m.category_id
-
-        INNER JOIN dosage_forms df
+        LEFT JOIN dosage_forms df
             ON df.id = m.dosage_form_id
-
-        INNER JOIN manufacturers mf
-            ON mf.id = m.manufacturer_id
-
-        WHERE m.status = 'active'
-          AND (
-                m.brand_name LIKE ?
-                OR m.generic_name LIKE ?
-                OR m.strength LIKE ?
-                OR EXISTS (
-                    SELECT 1
-                    FROM batches bx
-                    WHERE bx.medicine_id = m.id
-                      AND bx.batch_number LIKE ?
-                )
-          )
-
-        ORDER BY m.brand_name ASC
-
+        WHERE
+            m.brand_name LIKE ?
+            OR m.generic_name LIKE ?
+            OR m.strength LIKE ?
+        ORDER BY m.id DESC
         LIMIT 1
     ");
+
+    if (!$medicineStmt) {
+        die("Medicine query preparation failed: " . $conn->error);
+    }
 
     $searchTerm = "%" . $search . "%";
 
     $medicineStmt->bind_param(
-        "ssss",
-        $searchTerm,
+        "sss",
         $searchTerm,
         $searchTerm,
         $searchTerm
@@ -394,95 +182,23 @@ if ($search !== '') {
 
     $medicineStmt->execute();
 
-    $medicineResult =
-        $medicineStmt->get_result();
+    $medicineResult = $medicineStmt->get_result();
+    $medicine = $medicineResult->fetch_assoc();
 
-    $medicine =
-        $medicineResult->fetch_assoc();
+    $medicineStmt->close();
 
-    /*
-    |--------------------------------------------------------------------------
-    | Supplier comparison
-    |--------------------------------------------------------------------------
-    */
+    /* ---------------------------------------------------------
+       GET SUPPLIERS FOR MEDICINE
+    --------------------------------------------------------- */
     if ($medicine) {
 
-        $medicine_id =
-            (int) $medicine['id'];
+        $medicine_id = (int) $medicine['id'];
 
-        /*
-        |--------------------------------------------------------------------------
-        | Build sorting
-        |--------------------------------------------------------------------------
-        */
-        switch ($sort) {
-
-            case 'price-desc':
-                $orderBy = "sm.price DESC";
-                break;
-
-            case 'expiry-desc':
-                $orderBy = "b.expiry_date DESC";
-                break;
-
-            case 'rating-desc':
-                /*
-                | Current database does not contain supplier rating.
-                | Therefore use supplier name as fallback.
-                */
-                $orderBy = "sc.name ASC";
-                break;
-
-            case 'delivery-asc':
-                $orderBy = "sm.delivery_days ASC";
-                break;
-
-            default:
-                $orderBy = "sm.price ASC";
-                break;
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Filter
-        |--------------------------------------------------------------------------
-        */
-        $filterCondition = "";
-
-        if ($filter === 'verified') {
-
-            /*
-            | There is currently no supplier verification column
-            | in supply_companies.
-            |
-            | For now only active suppliers are shown.
-            */
-            $filterCondition = "
-                AND sc.status = 'active'
-            ";
-
-        } elseif ($filter === 'fast') {
-
-            $filterCondition = "
-                AND sm.delivery_days <= 2
-            ";
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Get suppliers
-        |--------------------------------------------------------------------------
-        */
-        $supplierSql = "
+        $supplierStmt = $conn->prepare("
             SELECT
                 sm.sm_id,
                 sm.s_id AS supplier_id,
                 sm.batch_id,
-                sm.price,
-                sm.available_quantity,
-                sm.min_order_quantity,
-                sm.delivery_days,
-                sm.discount_percent,
 
                 sc.name AS supplier_name,
                 sc.logo AS supplier_logo,
@@ -491,6 +207,9 @@ if ($search !== '') {
                 b.batch_number,
                 b.mfg_date,
                 b.expiry_date,
+                b.cost_price,
+                b.selling_price,
+                b.quantity,
 
                 DATEDIFF(
                     b.expiry_date,
@@ -509,13 +228,12 @@ if ($search !== '') {
               AND b.status = 'active'
               AND sc.status = 'active'
 
-              $filterCondition
-
             ORDER BY $orderBy
-        ";
+        ");
 
-        $supplierStmt =
-            $conn->prepare($supplierSql);
+        if (!$supplierStmt) {
+            die("Supplier query preparation failed: " . $conn->error);
+        }
 
         $supplierStmt->bind_param(
             "i",
@@ -524,223 +242,110 @@ if ($search !== '') {
 
         $supplierStmt->execute();
 
-        $supplierResult =
-            $supplierStmt->get_result();
+        $supplierResult = $supplierStmt->get_result();
 
-        while (
-            $row =
-            $supplierResult->fetch_assoc()
-        ) {
-
+        while ($row = $supplierResult->fetch_assoc()) {
             $suppliers[] = $row;
         }
+
+        $supplierStmt->close();
+
+        /* ---------------------------------------------------------
+           GET CURRENT PHARMACY STOCK
+        --------------------------------------------------------- */
+        $stockStmt = $conn->prepare("
+            SELECT
+                COALESCE(SUM(b.quantity), 0) AS total_quantity
+            FROM pharmacies_medicine pm
+
+            INNER JOIN batches b
+                ON b.id = pm.batch_id
+
+            WHERE pm.p_id = ?
+              AND b.medicine_id = ?
+              AND b.status = 'active'
+        ");
+
+        if (!$stockStmt) {
+            die("Stock query preparation failed: " . $conn->error);
+        }
+
+        $stockStmt->bind_param(
+            "ii",
+            $pharmacy_id,
+            $medicine_id
+        );
+
+        $stockStmt->execute();
+
+        $stockResult = $stockStmt->get_result();
+        $stockData = $stockResult->fetch_assoc();
+
+        $currentStock = (int) ($stockData['total_quantity'] ?? 0);
+
+        $stockStmt->close();
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| GET CURRENT PHARMACY STOCK
-|--------------------------------------------------------------------------
-|
-| Current schema does not have quantity inside pharmacies_medicine.
-| Therefore this uses batches associated with the pharmacy.
-|--------------------------------------------------------------------------
-*/
-$currentStock = 0;
+/* ---------------------------------------------------------
+   HEADER
+--------------------------------------------------------- */
+include __DIR__ . "/partials/header.php";
 
-if ($medicine) {
-
-    $stockStmt = $conn->prepare("
-        SELECT COALESCE(SUM(b.quantity), 0) AS total_stock
-
-        FROM pharmacies_medicine pm
-
-        INNER JOIN batches b
-            ON b.id = pm.batch_id
-
-        WHERE pm.p_id = ?
-          AND b.medicine_id = ?
-          AND b.status = 'active'
-    ");
-
-    $medicine_id =
-        (int) $medicine['id'];
-
-    $stockStmt->bind_param(
-        "ii",
-        $pharmacy_id,
-        $medicine_id
-    );
-
-    $stockStmt->execute();
-
-    $stockResult =
-        $stockStmt->get_result();
-
-    $stockRow =
-        $stockResult->fetch_assoc();
-
-    $currentStock =
-        (int) $stockRow['total_stock'];
-}
-
-/*
-|--------------------------------------------------------------------------
-| CART CALCULATIONS
-|--------------------------------------------------------------------------
-*/
-$cartItems =
-    $_SESSION['purchase_cart'];
-
-$cartQuantity = 0;
-$cartTotal = 0;
-$cartSuppliers = [];
-
-foreach ($cartItems as $item) {
-
-    $cartQuantity +=
-        $item['quantity'];
-
-    $cartTotal +=
-        $item['quantity']
-        * $item['final_unit_price'];
-
-    $cartSuppliers[
-        $item['supplier_id']
-    ] = true;
-}
-
-$supplierCount =
-    count($cartSuppliers);
-
-/*
-|--------------------------------------------------------------------------
-| Success / Error messages
-|--------------------------------------------------------------------------
-*/
-$successMessage =
-    $_SESSION['purchase_success'] ?? '';
-
-$errorMessage =
-    $_SESSION['purchase_error'] ?? '';
-
-unset($_SESSION['purchase_success']);
-unset($_SESSION['purchase_error']);
-
-
-
-$title = "Purchase";
-include 'partials/header.php';
 ?>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
 <style>
-    :root {
-        --primary: #00b894;
-        --primary-hover: #00a383;
-        --secondary: #0984e3;
-        --secondary-hover: #0773c5;
-
-        --bg-main: #f8fafc;
-        --bg-card: #ffffff;
-
-        --border-color: #e2e8f0;
-
-        --text-dark: #1e293b;
-        --text-muted: #64748b;
-        --text-light: #94a3b8;
-
-        --danger: #d63031;
-        --warning-dark: #d68910;
-
-        --sidebar-width: 245px;
-        --radius: 8px;
-
-        --shadow-sm:
-            0 1px 3px rgba(0, 0, 0, .05);
-
-        --shadow-md:
-            0 4px 6px -1px rgba(0, 0, 0, .07);
-    }
-
-    * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-        font-family: 'Inter', sans-serif;
-    }
-
-    body {
-        background: var(--bg-main);
-        color: var(--text-dark);
-        min-height: 100vh;
-    }
-
-    .main-wrapper {
-        margin-left: var(--sidebar-width);
-    }
-
-    .content-area {
-        padding: 28px 32px;
-        max-width: 1400px;
+    .purchase-page {
+        padding: 25px;
+        margin-left: 245px;
+        background: #f8fafc;
+        min-height: calc(100vh - 70px);
     }
 
     .page-header {
-        margin-bottom: 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 20px;
+        margin-bottom: 25px;
     }
 
-    .page-header h1 {
-        font-size: 24px;
-        font-weight: 700;
+    .page-title h1 {
+        margin: 0;
+        font-size: 26px;
+        color: #1e293b;
     }
 
-    .page-header p {
+    .page-title p {
+        margin: 6px 0 0;
+        color: #64748b;
         font-size: 14px;
-        color: var(--text-muted);
-        margin-top: 4px;
     }
 
-    .message {
-        padding: 12px 16px;
+    .cart-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 18px;
+        background: #0984e3;
+        color: white;
+        text-decoration: none;
         border-radius: 8px;
-        margin-bottom: 16px;
-        font-size: 13px;
+        font-size: 14px;
+        font-weight: 600;
+        transition: 0.2s;
     }
 
-    .message-success {
-        background: #e8f8f3;
-        color: #087f5b;
-        border: 1px solid #b7eadb;
+    .cart-button:hover {
+        background: #0876c9;
     }
 
-    .message-error {
-        background: #fff0f0;
-        color: var(--danger);
-        border: 1px solid #ffc9c9;
-    }
-
-    .search-card,
-    .medicine-summary-card,
-    .filter-bar,
-    .supplier-card,
-    .cart-summary-card,
-    .empty-state {
-        background: var(--bg-card);
-        border: 1px solid var(--border-color);
-        border-radius: var(--radius);
-        box-shadow: var(--shadow-sm);
-    }
-
-    .search-card {
+    .search-box {
+        background: white;
         padding: 20px;
-        margin-bottom: 24px;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        margin-bottom: 20px;
     }
 
     .search-form {
@@ -748,1245 +353,723 @@ include 'partials/header.php';
         gap: 10px;
     }
 
-    .search-box {
-        position: relative;
-        flex: 1;
-    }
-
-    .search-icon {
-        position: absolute;
-        left: 16px;
-        top: 50%;
-        transform: translateY(-50%);
-        color: var(--text-light);
-    }
-
     .search-input {
-        width: 100%;
-        padding: 12px 16px 12px 46px;
-        border: 1px solid var(--border-color);
-        border-radius: var(--radius);
+        flex: 1;
+        height: 45px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0 14px;
         font-size: 14px;
         outline: none;
     }
 
     .search-input:focus {
-        border-color: var(--secondary);
-        box-shadow:
-            0 0 0 3px rgba(9, 132, 227, .1);
+        border-color: #0984e3;
+        box-shadow: 0 0 0 3px rgba(9, 132, 227, 0.08);
     }
 
     .search-btn {
-        background: var(--secondary);
-        color: #fff;
-        border: 0;
-        border-radius: var(--radius);
-        padding: 0 20px;
+        height: 45px;
+        padding: 0 22px;
+        border: none;
+        border-radius: 8px;
+        background: #0984e3;
+        color: white;
         font-weight: 600;
         cursor: pointer;
     }
 
-    .medicine-summary-card {
+    .search-btn:hover {
+        background: #0876c9;
+    }
+
+    .medicine-summary {
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
         padding: 20px;
-        margin-bottom: 24px;
-        display: grid;
-        grid-template-columns: 90px 1fr auto;
-        gap: 24px;
-        align-items: center;
+        margin-bottom: 20px;
     }
 
-    .medicine-img-wrapper {
-        width: 90px;
-        height: 90px;
-        background: #f8fafc;
-        border: 1px solid var(--border-color);
-        border-radius: var(--radius);
+    .medicine-summary-top {
         display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--secondary);
-        font-size: 32px;
-        overflow: hidden;
-    }
-
-    .medicine-img-wrapper img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-
-    .medicine-header {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-    }
-
-    .medicine-title {
-        font-size: 18px;
-        font-weight: 700;
-    }
-
-    .medicine-meta-grid {
-        display: grid;
-        grid-template-columns:
-            repeat(4, minmax(100px, auto));
+        justify-content: space-between;
+        align-items: flex-start;
         gap: 20px;
+    }
+
+    .medicine-name {
+        margin: 0;
+        font-size: 20px;
+        color: #1e293b;
+    }
+
+    .medicine-generic {
+        color: #64748b;
+        margin-top: 5px;
+        font-size: 14px;
+    }
+
+    .medicine-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
         margin-top: 12px;
     }
 
-    .meta-item {
-        display: flex;
-        flex-direction: column;
+    .meta-badge {
+        background: #f1f5f9;
+        color: #475569;
+        padding: 5px 9px;
+        border-radius: 6px;
+        font-size: 12px;
     }
 
-    .meta-label,
-    .label {
-        color: var(--text-muted);
-        font-size: 11px;
+    .stock-box {
+        min-width: 150px;
+        text-align: center;
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        border-radius: 10px;
+        padding: 12px 18px;
     }
 
-    .meta-val {
-        font-size: 13px;
-        font-weight: 600;
+    .stock-label {
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .stock-value {
+        font-size: 22px;
+        font-weight: 700;
+        color: #16a34a;
         margin-top: 3px;
     }
 
-    .badge-status-low {
-        background: #fff3bf;
-        color: var(--warning-dark);
-        font-size: 11px;
-        font-weight: 600;
-        padding: 4px 9px;
+    .supplier-section {
+        background: white;
+        border: 1px solid #e2e8f0;
         border-radius: 12px;
+        overflow: hidden;
     }
 
-    .badge-status-ok {
-        background: #e8f8f3;
-        color: var(--primary);
-        font-size: 11px;
-        font-weight: 600;
-        padding: 4px 9px;
-        border-radius: 12px;
-    }
-
-    .stock-visual {
-        text-align: right;
-        border-left: 1px solid var(--border-color);
-        padding-left: 24px;
-    }
-
-    .stock-count {
-        font-size: 22px;
-        font-weight: 700;
-    }
-
-    .stock-low {
-        color: var(--danger);
-    }
-
-    .stock-normal {
-        color: var(--primary);
-    }
-
-    .stock-subtext {
-        color: var(--text-muted);
-        font-size: 12px;
-    }
-
-    .purchase-layout {
-        display: grid;
-        grid-template-columns: 1fr 300px;
-        gap: 24px;
-        align-items: start;
-    }
-
-    .filter-bar {
-        padding: 12px 16px;
-        margin-bottom: 16px;
+    .supplier-section-header {
         display: flex;
-        align-items: center;
         justify-content: space-between;
-        gap: 12px;
-    }
-
-    .filter-options {
-        display: flex;
-        gap: 8px;
-    }
-
-    .filter-btn {
-        background: #f1f5f9;
-        border: 1px solid var(--border-color);
-        padding: 7px 12px;
-        border-radius: 6px;
-        font-size: 12px;
-        color: var(--text-dark);
-        text-decoration: none;
-    }
-
-    .filter-btn.active {
-        background: rgba(9, 132, 227, .1);
-        color: var(--secondary);
-        border-color: var(--secondary);
-    }
-
-    .sort-dropdown {
-        display: flex;
         align-items: center;
-        gap: 8px;
-        font-size: 12px;
-        color: var(--text-muted);
+        padding: 18px 20px;
+        border-bottom: 1px solid #e2e8f0;
+        gap: 15px;
     }
 
-    .sort-dropdown select {
-        padding: 7px 10px;
-        border: 1px solid var(--border-color);
-        border-radius: 6px;
-        background: #fff;
+    .supplier-section-header h2 {
+        margin: 0;
+        font-size: 18px;
+        color: #1e293b;
     }
 
-    .suppliers-container {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
+    .sort-select {
+        height: 38px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        padding: 0 10px;
+        color: #475569;
+        background: white;
+    }
+
+    .supplier-list {
+        padding: 15px;
     }
 
     .supplier-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
         padding: 18px;
-        display: grid;
-        grid-template-columns:
-            2fr 1.4fr 1.2fr 1.3fr 100px;
-        gap: 16px;
-        align-items: center;
+        margin-bottom: 12px;
+        transition: 0.2s;
+    }
+
+    .supplier-card:last-child {
+        margin-bottom: 0;
     }
 
     .supplier-card:hover {
-        border-color: #cbd5e1;
-        box-shadow: var(--shadow-md);
+        border-color: #bae6fd;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
     }
 
-    .supplier-info h4 {
-        font-size: 15px;
-        display: flex;
+    .supplier-grid {
+        display: grid;
+        grid-template-columns: 1.5fr 1.3fr 1fr 1fr 170px;
+        gap: 20px;
         align-items: center;
-        gap: 6px;
     }
 
-    .verified-icon {
-        color: var(--primary);
-        font-size: 13px;
+    .supplier-name {
+        font-weight: 700;
+        color: #1e293b;
+        margin-bottom: 5px;
     }
 
-    .supplier-rating {
-        color: #f39c12;
-        font-size: 12px;
-        margin-top: 5px;
+    .supplier-status {
+        display: inline-block;
+        font-size: 11px;
+        padding: 3px 7px;
+        border-radius: 5px;
+        background: #dcfce7;
+        color: #15803d;
     }
 
-    .supplier-rating span {
-        color: var(--text-muted);
+    .info-label {
+        font-size: 11px;
+        color: #94a3b8;
+        margin-bottom: 4px;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
     }
 
-    .batch-info,
-    .price-info,
-    .delivery-info {
-        font-size: 13px;
-    }
-
-    .batch-number {
+    .info-value {
+        font-size: 14px;
+        color: #334155;
         font-weight: 600;
-        margin-top: 3px;
     }
 
     .expiry-warning {
-        color: var(--danger);
-        font-size: 11px;
-        margin-top: 3px;
+        color: #d97706;
     }
 
-    .price-amount {
-        font-size: 18px;
+    .expiry-danger {
+        color: #dc2626;
+    }
+
+    .price {
+        font-size: 17px;
         font-weight: 700;
+        color: #00a884;
     }
 
-    .discount-tag {
-        color: var(--primary);
-        font-size: 11px;
+    .available {
         font-weight: 600;
-        margin-top: 2px;
+        color: #334155;
     }
 
-    .action-col {
-        text-align: right;
-    }
-
-    .select-btn,
-    .add-cart-btn,
-    .checkout-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        border: 0;
-        border-radius: var(--radius);
-        color: #fff;
-        font-weight: 600;
-        cursor: pointer;
-        text-decoration: none;
-    }
-
-    .select-btn {
-        background: var(--secondary);
-        padding: 9px 14px;
-        font-size: 12px;
-    }
-
-    .select-btn:hover {
-        background: var(--secondary-hover);
-    }
-
-    .supplier-select-panel {
-        grid-column: 1 / -1;
-        border-top: 1px dashed var(--border-color);
-        padding-top: 14px;
-        display: grid;
-        grid-template-columns: 1fr 1fr auto;
-        gap: 16px;
-        align-items: end;
-    }
-
-    .qty-group {
+    .quantity-form {
         display: flex;
-        flex-direction: column;
-        gap: 5px;
+        gap: 7px;
     }
 
-    .qty-group label {
-        color: var(--text-muted);
-        font-size: 11px;
+    .quantity-input {
+        width: 70px;
+        height: 38px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        padding: 0 8px;
+        text-align: center;
+        outline: none;
     }
 
-    .qty-field {
-        width: 120px;
-        padding: 8px 10px;
-        border: 1px solid var(--border-color);
-        border-radius: 6px;
+    .quantity-input:focus {
+        border-color: #0984e3;
     }
 
     .add-cart-btn {
-        background: var(--primary);
-        padding: 9px 14px;
-        font-size: 12px;
-    }
-
-    .cart-summary-card {
-        padding: 20px;
-        position: sticky;
-        top: 84px;
-    }
-
-    .cart-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding-bottom: 12px;
-        margin-bottom: 14px;
-        border-bottom: 1px solid var(--border-color);
-    }
-
-    .cart-title {
-        font-size: 16px;
-        font-weight: 700;
-    }
-
-    .cart-badge {
-        background: var(--secondary);
-        color: #fff;
-        padding: 3px 8px;
-        border-radius: 10px;
-        font-size: 10px;
-    }
-
-    .cart-items-list {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        max-height: 300px;
-        overflow-y: auto;
-    }
-
-    .cart-item {
-        border-bottom: 1px solid #f1f5f9;
-        padding-bottom: 10px;
-    }
-
-    .cart-item-title {
+        height: 38px;
+        padding: 0 12px;
+        border: none;
+        border-radius: 7px;
+        background: #00b894;
+        color: white;
         font-weight: 600;
-        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
     }
 
-    .cart-item-supplier {
-        color: var(--text-muted);
-        font-size: 11px;
-        margin-top: 3px;
-    }
-
-    .cart-item-meta {
-        display: flex;
-        justify-content: space-between;
-        margin-top: 5px;
-        font-size: 11px;
-    }
-
-    .remove-cart {
-        color: var(--danger);
-        text-decoration: none;
-        font-size: 11px;
-    }
-
-    .cart-totals {
-        border-top: 1px solid var(--border-color);
-        margin-top: 14px;
-        padding-top: 12px;
-    }
-
-    .total-row {
-        display: flex;
-        justify-content: space-between;
-        font-size: 13px;
-        margin-bottom: 8px;
-    }
-
-    .grand-total {
-        font-size: 16px;
-        font-weight: 700;
-    }
-
-    .checkout-btn {
-        width: 100%;
-        background: var(--primary);
-        padding: 12px;
-        margin-top: 8px;
+    .add-cart-btn:hover {
+        background: #00a383;
     }
 
     .empty-state {
-        padding: 60px 20px;
         text-align: center;
+        padding: 50px 20px;
+        color: #64748b;
     }
 
-    .empty-state-icon {
-        font-size: 42px;
-        color: var(--text-light);
-        margin-bottom: 14px;
+    .empty-state i {
+        font-size: 35px;
+        margin-bottom: 12px;
+        color: #94a3b8;
     }
 
     .empty-state h3 {
-        font-size: 17px;
-        margin-bottom: 7px;
+        margin: 0 0 6px;
+        color: #475569;
     }
 
     .empty-state p {
-        color: var(--text-muted);
-        font-size: 13px;
+        margin: 0;
+        font-size: 14px;
     }
 
     @media (max-width: 1100px) {
+        .supplier-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
 
-        .purchase-layout {
+        .quantity-form {
+            width: fit-content;
+        }
+    }
+
+    @media (max-width: 700px) {
+        .purchase-page {
+            padding: 15px;
+        }
+
+        .page-header {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .search-form {
+            flex-direction: column;
+        }
+
+        .medicine-summary-top {
+            flex-direction: column;
+        }
+
+        .stock-box {
+            width: 100%;
+        }
+
+        .supplier-grid {
             grid-template-columns: 1fr;
         }
 
-        .cart-summary-card {
-            position: static;
-        }
-
-        .supplier-card {
-            grid-template-columns:
-                1.5fr 1fr 1fr 1fr;
-        }
-
-        .action-col {
-            grid-column: 1 / -1;
-            text-align: left;
+        .supplier-section-header {
+            flex-direction: column;
+            align-items: flex-start;
         }
     }
 </style>
 
+<div class="purchase-page">
 
-<div class="main-wrapper">
+    <!-- PAGE HEADER -->
+    <div class="page-header">
 
-    <!-- CONTENT -->
-
-    <main class="content-area">
-
-        <div class="page-header">
-
+        <div class="page-title">
             <h1>Purchase Medicine</h1>
-
-            <p>
-                Search medicines and compare available suppliers before placing an order.
-            </p>
-
+            <p>Search medicines and compare available suppliers.</p>
         </div>
 
+        <a href="purchase_cart.php" class="cart-button">
+            <i class="fa-solid fa-cart-shopping"></i>
+            Purchase Cart
+        </a>
 
-        <?php if ($successMessage): ?>
+    </div>
 
-            <div class="message message-success">
-                <i class="fa-solid fa-circle-check"></i>
-                <?= htmlspecialchars($successMessage) ?>
-            </div>
+    <!-- SEARCH -->
+    <div class="search-box">
 
-        <?php endif; ?>
+        <form method="GET" class="search-form">
 
+            <input
+                type="text"
+                name="search"
+                class="search-input"
+                placeholder="Search medicine by brand name, generic name or strength..."
+                value="<?= htmlspecialchars($search) ?>"
+                required
+            >
 
-        <?php if ($errorMessage): ?>
+            <input
+                type="hidden"
+                name="sort"
+                value="<?= htmlspecialchars($sort) ?>"
+            >
 
-            <div class="message message-error">
-                <i class="fa-solid fa-circle-exclamation"></i>
-                <?= htmlspecialchars($errorMessage) ?>
-            </div>
+            <button type="submit" class="search-btn">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                Search
+            </button>
 
-        <?php endif; ?>
+        </form>
 
+    </div>
 
-        <!-- SEARCH -->
+    <?php if ($search === ''): ?>
 
-        <div class="search-card">
-
-            <form method="GET" action="purchase.php" class="search-form">
-
-                <div class="search-box">
-
-                    <i class="fa-solid fa-magnifying-glass search-icon"></i>
-
-                    <input type="text" name="search" class="search-input"
-                        placeholder="Search medicine by brand name, generic name, strength or batch number..."
-                        value="<?= htmlspecialchars($search) ?>">
-
-                </div>
-
-                <button type="submit" class="search-btn">
-                    Search
-                </button>
-
-            </form>
-
-        </div>
-
-
-        <?php if ($search === ''): ?>
+        <div class="supplier-section">
 
             <div class="empty-state">
 
-                <div class="empty-state-icon">
-                    <i class="fa-solid fa-magnifying-glass"></i>
-                </div>
+                <i class="fa-solid fa-pills"></i>
 
-                <h3>
-                    Search for a medicine
-                </h3>
+                <h3>Search for a medicine</h3>
 
                 <p>
-                    Search by medicine name, generic name, strength or batch number to compare suppliers.
+                    Enter a medicine name, generic name or strength
+                    to compare suppliers.
                 </p>
 
             </div>
 
+        </div>
 
-        <?php elseif (!$medicine): ?>
+    <?php elseif (!$medicine): ?>
+
+        <div class="supplier-section">
 
             <div class="empty-state">
 
-                <div class="empty-state-icon">
-                    <i class="fa-solid fa-box-open"></i>
-                </div>
+                <i class="fa-solid fa-magnifying-glass"></i>
 
-                <h3>
-                    Medicine not found
-                </h3>
+                <h3>No medicine found</h3>
 
                 <p>
-                    No active medicine matches your search.
+                    No medicine matched
+                    "<strong><?= htmlspecialchars($search) ?></strong>".
                 </p>
 
             </div>
 
+        </div>
 
-        <?php else: ?>
+    <?php else: ?>
 
+        <!-- MEDICINE SUMMARY -->
+        <div class="medicine-summary">
 
-            <!-- MEDICINE SUMMARY -->
-
-            <div class="medicine-summary-card">
-
-                <div class="medicine-img-wrapper">
-
-                    <?php if (!empty($medicine['image'])): ?>
-
-                        <img src="<?= htmlspecialchars($medicine['image']) ?>"
-                            alt="<?= htmlspecialchars($medicine['brand_name']) ?>">
-
-                    <?php else: ?>
-
-                        <i class="fa-solid fa-pills"></i>
-
-                    <?php endif; ?>
-
-                </div>
-
+            <div class="medicine-summary-top">
 
                 <div>
 
-                    <div class="medicine-header">
+                    <h2 class="medicine-name">
 
-                        <span class="medicine-title">
+                        <?= htmlspecialchars(
+                            $medicine['brand_name'] ?: $medicine['generic_name']
+                        ) ?>
 
-                            <?= htmlspecialchars(
-                                $medicine['brand_name']
-                            ) ?>
+                    </h2>
 
-                            <?php if (!empty($medicine['strength'])): ?>
+                    <?php if (!empty($medicine['generic_name'])): ?>
 
-                                <?= htmlspecialchars(
-                                    $medicine['strength']
-                                ) ?>
+                        <div class="medicine-generic">
+                            Generic:
+                            <?= htmlspecialchars($medicine['generic_name']) ?>
+                        </div>
 
-                            <?php endif; ?>
+                    <?php endif; ?>
 
-                        </span>
+                    <div class="medicine-meta">
 
+                        <?php if (!empty($medicine['strength'])): ?>
 
-                        <?php if (
-                            $currentStock <
-                            (int) $medicine['min_stock_level']
-                        ): ?>
-
-                            <span class="badge-status-low">
-                                <i class="fa-solid fa-triangle-exclamation"></i>
-                                Low Stock
+                            <span class="meta-badge">
+                                <?= htmlspecialchars($medicine['strength']) ?>
                             </span>
 
-                        <?php else: ?>
+                        <?php endif; ?>
 
-                            <span class="badge-status-ok">
-                                <i class="fa-solid fa-circle-check"></i>
-                                Stock Available
+                        <?php if (!empty($medicine['category_name'])): ?>
+
+                            <span class="meta-badge">
+                                <?= htmlspecialchars($medicine['category_name']) ?>
+                            </span>
+
+                        <?php endif; ?>
+
+                        <?php if (!empty($medicine['dosage_form_name'])): ?>
+
+                            <span class="meta-badge">
+                                <?= htmlspecialchars($medicine['dosage_form_name']) ?>
                             </span>
 
                         <?php endif; ?>
 
                     </div>
 
-
-                    <div class="medicine-meta-grid">
-
-                        <div class="meta-item">
-
-                            <span class="meta-label">
-                                Generic Name
-                            </span>
-
-                            <span class="meta-val">
-                                <?= htmlspecialchars(
-                                    $medicine['generic_name']
-                                ) ?>
-                            </span>
-
-                        </div>
-
-
-                        <div class="meta-item">
-
-                            <span class="meta-label">
-                                Dosage Form
-                            </span>
-
-                            <span class="meta-val">
-                                <?= htmlspecialchars(
-                                    $medicine['dosage_form']
-                                ) ?>
-                            </span>
-
-                        </div>
-
-
-                        <div class="meta-item">
-
-                            <span class="meta-label">
-                                Manufacturer
-                            </span>
-
-                            <span class="meta-val">
-                                <?= htmlspecialchars(
-                                    $medicine['manufacturer_name']
-                                ) ?>
-                            </span>
-
-                        </div>
-
-
-                        <div class="meta-item">
-
-                            <span class="meta-label">
-                                Minimum Stock
-                            </span>
-
-                            <span class="meta-val">
-                                <?= (int) $medicine['min_stock_level'] ?>
-                            </span>
-
-                        </div>
-
-                    </div>
-
                 </div>
 
+                <div class="stock-box">
 
-                <div class="stock-visual">
-
-                    <div class="stock-subtext">
-                        Current Stock
+                    <div class="stock-label">
+                        Current Pharmacy Stock
                     </div>
 
-                    <div class="
-                        stock-count
-                        <?= $currentStock < $medicine['min_stock_level']
-                            ? 'stock-low'
-                            : 'stock-normal'
-                            ?>
-                    ">
-
-                        <?= $currentStock ?>
-
+                    <div class="stock-value">
+                        <?= number_format($currentStock) ?>
                     </div>
-
-                    <?php if (
-                        $currentStock <
-                        (int) $medicine['min_stock_level']
-                    ): ?>
-
-                        <div class="stock-subtext" style="color:var(--danger);">
-
-                            Below minimum by
-                            <?= (
-                                (int) $medicine['min_stock_level']
-                                - $currentStock
-                            ) ?>
-
-                        </div>
-
-                    <?php endif; ?>
 
                 </div>
 
             </div>
 
+        </div>
 
-            <!-- PURCHASE LAYOUT -->
+        <!-- SUPPLIERS -->
+        <div class="supplier-section">
 
-            <div class="purchase-layout">
+            <div class="supplier-section-header">
 
+                <h2>
+                    Available Suppliers
+                    <span style="font-size:13px;color:#94a3b8;">
+                        (<?= count($suppliers) ?>)
+                    </span>
+                </h2>
 
-                <!-- SUPPLIERS -->
+                <form method="GET">
 
-                <div>
+                    <input
+                        type="hidden"
+                        name="search"
+                        value="<?= htmlspecialchars($search) ?>"
+                    >
 
-                    <div class="filter-bar">
+                    <select
+                        name="sort"
+                        class="sort-select"
+                        onchange="this.form.submit()"
+                    >
 
-                        <div class="filter-options">
+                        <option
+                            value="price-asc"
+                            <?= $sort === 'price-asc' ? 'selected' : '' ?>
+                        >
+                            Price: Low to High
+                        </option>
 
-                            <a href="?search=<?= urlencode($search) ?>&sort=<?= urlencode($sort) ?>&filter=all"
-                                class="filter-btn <?= $filter === 'all' ? 'active' : '' ?>">
-                                All Suppliers
-                            </a>
+                        <option
+                            value="price-desc"
+                            <?= $sort === 'price-desc' ? 'selected' : '' ?>
+                        >
+                            Price: High to Low
+                        </option>
 
+                        <option
+                            value="expiry-asc"
+                            <?= $sort === 'expiry-asc' ? 'selected' : '' ?>
+                        >
+                            Expiry: Soonest
+                        </option>
 
-                            <a href="?search=<?= urlencode($search) ?>&sort=<?= urlencode($sort) ?>&filter=verified"
-                                class="filter-btn <?= $filter === 'verified' ? 'active' : '' ?>">
-                                <i class="fa-solid fa-circle-check"></i>
-                                Verified
-                            </a>
+                        <option
+                            value="expiry-desc"
+                            <?= $sort === 'expiry-desc' ? 'selected' : '' ?>
+                        >
+                            Expiry: Latest
+                        </option>
 
+                    </select>
 
-                            <a href="?search=<?= urlencode($search) ?>&sort=<?= urlencode($sort) ?>&filter=fast"
-                                class="filter-btn <?= $filter === 'fast' ? 'active' : '' ?>">
-                                <i class="fa-solid fa-bolt"></i>
-                                Fast Delivery
-                            </a>
+                </form>
 
-                        </div>
+            </div>
 
+            <div class="supplier-list">
 
-                        <form method="GET">
+                <?php if (empty($suppliers)): ?>
 
-                            <input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>">
+                    <div class="empty-state">
 
-                            <input type="hidden" name="filter" value="<?= htmlspecialchars($filter) ?>">
+                        <i class="fa-solid fa-building-circle-xmark"></i>
 
-                            <div class="sort-dropdown">
+                        <h3>No suppliers found</h3>
 
-                                <label>
-                                    Sort:
-                                </label>
-
-                                <select name="sort" onchange="this.form.submit()">
-
-                                    <option value="price-asc" <?= $sort === 'price-asc' ? 'selected' : '' ?>>
-                                        Price: Low to High
-                                    </option>
-
-                                    <option value="price-desc" <?= $sort === 'price-desc' ? 'selected' : '' ?>>
-                                        Price: High to Low
-                                    </option>
-
-                                    <option value="expiry-desc" <?= $sort === 'expiry-desc' ? 'selected' : '' ?>>
-                                        Expiry: Longest
-                                    </option>
-
-                                    <option value="delivery-asc" <?= $sort === 'delivery-asc' ? 'selected' : '' ?>>
-                                        Delivery Time
-                                    </option>
-
-                                </select>
-
-                            </div>
-
-                        </form>
+                        <p>
+                            There are currently no suppliers offering this
+                            medicine.
+                        </p>
 
                     </div>
 
+                <?php else: ?>
 
-                    <?php if (empty($suppliers)): ?>
+                    <?php foreach ($suppliers as $supplier): ?>
 
-                        <div class="empty-state">
+                        <?php
 
-                            <div class="empty-state-icon">
-                                <i class="fa-solid fa-truck"></i>
-                            </div>
+                        $daysToExpiry = (int) $supplier['days_until_expiry'];
 
-                            <h3>
-                                No suppliers available
-                            </h3>
+                        $expiryClass = '';
 
-                            <p>
-                                No active supplier currently provides this medicine.
-                            </p>
+                        if ($daysToExpiry < 0) {
+                            $expiryClass = 'expiry-danger';
+                        } elseif ($daysToExpiry <= 180) {
+                            $expiryClass = 'expiry-warning';
+                        }
 
-                        </div>
+                        ?>
 
-                    <?php else: ?>
+                        <div class="supplier-card">
 
+                            <div class="supplier-grid">
 
-                        <div class="suppliers-container">
+                                <!-- SUPPLIER -->
+                                <div>
 
-                            <?php foreach ($suppliers as $supplier): ?>
-
-                                <?php
-
-                                $daysToExpiry =
-                                    (int) $supplier['days_until_expiry'];
-
-                                $isExpiringSoon =
-                                    $daysToExpiry <= 365;
-
-                                $discount =
-                                    (float) $supplier['discount_percent'];
-
-                                $finalPrice =
-                                    (float) $supplier['price']
-                                    -
-                                    (
-                                        (float) $supplier['price']
-                                        * $discount
-                                        / 100
-                                    );
-
-                                ?>
-
-                                <div class="supplier-card">
-
-
-                                    <!-- SUPPLIER -->
-
-                                    <div class="supplier-info">
-
-                                        <h4>
-
-                                            <?= htmlspecialchars(
-                                                $supplier['supplier_name']
-                                            ) ?>
-
-                                            <i class="fa-solid fa-circle-check verified-icon" title="Active Supplier"></i>
-
-                                        </h4>
-
-                                        <div class="supplier-rating">
-
-                                            <i class="fa-solid fa-circle-check"></i>
-
-                                            Active Supplier
-
-                                        </div>
-
+                                    <div class="info-label">
+                                        Supplier
                                     </div>
 
+                                    <div class="supplier-name">
+                                        <?= htmlspecialchars(
+                                            $supplier['supplier_name']
+                                        ) ?>
+                                    </div>
 
-                                    <!-- BATCH -->
+                                    <span class="supplier-status">
+                                        Available
+                                    </span>
 
-                                    <div class="batch-info">
+                                </div>
 
-                                        <div class="label">
-                                            Batch & Expiry
-                                        </div>
+                                <!-- BATCH -->
+                                <div>
 
-                                        <div class="batch-number">
+                                    <div class="info-label">
+                                        Batch / Expiry
+                                    </div>
 
-                                            <?= htmlspecialchars(
-                                                $supplier['batch_number']
-                                            ) ?>
+                                    <div class="info-value">
+                                        <?= htmlspecialchars(
+                                            $supplier['batch_number']
+                                        ) ?>
+                                    </div>
 
-                                        </div>
-
-                                        <div>
-
-                                            Exp:
-                                            <?= date(
-                                                'M Y',
+                                    <div
+                                        class="<?= $expiryClass ?>"
+                                        style="font-size:12px;margin-top:4px;"
+                                    >
+                                        Exp:
+                                        <?= htmlspecialchars(
+                                            date(
+                                                'd M Y',
                                                 strtotime(
                                                     $supplier['expiry_date']
                                                 )
-                                            ) ?>
-
-                                        </div>
-
-                                        <?php if ($isExpiringSoon): ?>
-
-                                            <div class="expiry-warning">
-
-                                                <i class="fa-solid fa-clock"></i>
-
-                                                Expiring within 12 months
-
-                                            </div>
-
-                                        <?php endif; ?>
-
+                                            )
+                                        ) ?>
                                     </div>
 
+                                </div>
 
-                                    <!-- PRICE -->
+                                <!-- PRICE -->
+                                <div>
 
-                                    <div class="price-info">
-
-                                        <div class="label">
-                                            Price per Unit
-                                        </div>
-
-                                        <div class="price-amount">
-
-                                            Rs.
-                                            <?= number_format(
-                                                $finalPrice,
-                                                2
-                                            ) ?>
-
-                                        </div>
-
-                                        <?php if ($discount > 0): ?>
-
-                                            <div class="discount-tag">
-
-                                                <?= number_format(
-                                                    $discount,
-                                                    2
-                                                ) ?>%
-                                                discount
-
-                                            </div>
-
-                                        <?php endif; ?>
-
-                                        <div class="label">
-
-                                            Min Order:
-                                            <?= (int) $supplier['min_order_quantity'] ?>
-
-                                        </div>
-
+                                    <div class="info-label">
+                                        Purchase Price
                                     </div>
 
-
-                                    <!-- DELIVERY -->
-
-                                    <div class="delivery-info">
-
-                                        <div style="font-weight:600;">
-
-                                            <i class="fa-regular fa-clock"></i>
-
-                                            <?= (int) $supplier['delivery_days'] ?>
-
-                                            day(s)
-
-                                        </div>
-
-                                        <div class="label">
-
-                                            Available:
-                                            <strong>
-                                                <?= number_format(
-                                                    $supplier['available_quantity']
-                                                ) ?>
-                                            </strong>
-
-                                        </div>
-
+                                    <div class="price">
+                                        NPR
+                                        <?= number_format(
+                                            (float) $supplier['cost_price'],
+                                            2
+                                        ) ?>
                                     </div>
 
+                                </div>
 
-                                    <!-- SELECT / ADD -->
+                                <!-- AVAILABLE -->
+                                <div>
 
-                                    <div class="action-col">
+                                    <div class="info-label">
+                                        Available
+                                    </div>
 
-                                        <form method="POST" action="purchase.php?search=<?= urlencode($search) ?>">
+                                    <div class="available">
+                                        <?= number_format(
+                                            (int) $supplier['quantity']
+                                        ) ?>
+                                    </div>
 
-                                            <input type="hidden" name="supplier_id" value="<?= (int) $supplier['supplier_id'] ?>">
+                                </div>
 
-                                            <input type="hidden" name="batch_id" value="<?= (int) $supplier['batch_id'] ?>">
+                                <!-- ADD TO CART -->
+                                <div>
 
-                                            <div style="
-                                                    display:flex;
-                                                    flex-direction:column;
-                                                    gap:7px;
-                                                    align-items:flex-end;
-                                                ">
+                                    <?php if ((int) $supplier['quantity'] > 0): ?>
 
-                                                <input type="number" name="quantity" class="qty-field" value="<?= max(
-                                                    1,
-                                                    (int) $supplier['min_order_quantity']
-                                                ) ?>" min="<?= (int) $supplier['min_order_quantity'] ?>"
-                                                    max="<?= (int) $supplier['available_quantity'] ?>" required>
+                                        <form
+                                            method="POST"
+                                            action="purchase_cart.php"
+                                            class="quantity-form"
+                                        >
 
-                                                <button type="submit" name="add_to_cart" class="add-cart-btn">
+                                            <input
+                                                type="hidden"
+                                                name="action"
+                                                value="add"
+                                            >
 
-                                                    <i class="fa-solid fa-cart-plus"></i>
+                                            <input
+                                                type="hidden"
+                                                name="supplier_id"
+                                                value="<?= (int) $supplier['supplier_id'] ?>"
+                                            >
 
-                                                    Add to Cart
+                                            <input
+                                                type="hidden"
+                                                name="batch_id"
+                                                value="<?= (int) $supplier['batch_id'] ?>"
+                                            >
 
-                                                </button>
+                                            <input
+                                                type="number"
+                                                name="quantity"
+                                                class="quantity-input"
+                                                value="1"
+                                                min="1"
+                                                max="<?= (int) $supplier['quantity'] ?>"
+                                                required
+                                            >
 
-                                            </div>
+                                            <button
+                                                type="submit"
+                                                class="add-cart-btn"
+                                            >
+                                                <i class="fa-solid fa-cart-plus"></i>
+                                                Add
+                                            </button>
 
                                         </form>
 
-                                    </div>
+                                    <?php else: ?>
 
-                                </div>
-
-                            <?php endforeach; ?>
-
-                        </div>
-
-                    <?php endif; ?>
-
-                </div>
-
-
-                <!-- CART -->
-
-                <aside class="cart-summary-card">
-
-                    <div class="cart-header">
-
-                        <div class="cart-title">
-
-                            <i class="fa-solid fa-cart-shopping"></i>
-
-                            Purchase Cart
-
-                        </div>
-
-                        <span class="cart-badge">
-
-                            <?= $supplierCount ?>
-                            Supplier<?= $supplierCount != 1 ? 's' : '' ?>
-
-                        </span>
-
-                    </div>
-
-
-                    <?php if (empty($cartItems)): ?>
-
-                        <div style="
-                                text-align:center;
-                                padding:25px 5px;
-                                color:var(--text-muted);
-                            ">
-
-                            <i class="fa-solid fa-cart-shopping" style="
-                                    font-size:30px;
-                                    margin-bottom:10px;
-                                "></i>
-
-                            <p style="font-size:12px;">
-                                Your purchase cart is empty.
-                            </p>
-
-                        </div>
-
-                    <?php else: ?>
-
-                        <div class="cart-items-list">
-
-                            <?php foreach (
-                                $cartItems as $key => $item
-                            ): ?>
-
-                                <?php
-
-                                $itemTotal =
-                                    $item['quantity']
-                                    * $item['final_unit_price'];
-
-                                ?>
-
-                                <div class="cart-item">
-
-                                    <div class="cart-item-title">
-
-                                        <?= htmlspecialchars(
-                                            $item['brand_name']
-                                        ) ?>
-
-                                    </div>
-
-                                    <div class="cart-item-supplier">
-
-                                        <?= htmlspecialchars(
-                                            $item['supplier_name']
-                                        ) ?>
-
-                                        ·
-
-                                        Batch
-                                        <?= htmlspecialchars(
-                                            $item['batch_number']
-                                        ) ?>
-
-                                    </div>
-
-                                    <div class="cart-item-meta">
-
-                                        <span>
-
-                                            <?= (int) $item['quantity'] ?>
-
-                                            ×
-
-                                            Rs.
-                                            <?= number_format(
-                                                $item['final_unit_price'],
-                                                2
-                                            ) ?>
-
+                                        <span
+                                            style="
+                                                color:#dc2626;
+                                                font-size:13px;
+                                                font-weight:600;
+                                            "
+                                        >
+                                            Out of stock
                                         </span>
 
-                                        <strong>
-
-                                            Rs.
-                                            <?= number_format(
-                                                $itemTotal,
-                                                2
-                                            ) ?>
-
-                                        </strong>
-
-                                    </div>
-
-                                    <div style="margin-top:5px;">
-
-                                        <a href="?search=<?= urlencode($search) ?>&remove_cart=<?= urlencode($key) ?>"
-                                            class="remove-cart">
-
-                                            Remove
-
-                                        </a>
-
-                                    </div>
+                                    <?php endif; ?>
 
                                 </div>
 
-                            <?php endforeach; ?>
-
-                        </div>
-
-
-                        <div class="cart-totals">
-
-                            <div class="total-row">
-
-                                <span>
-                                    Total Quantity
-                                </span>
-
-                                <strong>
-                                    <?= $cartQuantity ?>
-                                </strong>
-
-                            </div>
-
-
-                            <div class="total-row">
-
-                                <span>
-                                    Suppliers
-                                </span>
-
-                                <strong>
-                                    <?= $supplierCount ?>
-                                </strong>
-
-                            </div>
-
-
-                            <div class="total-row grand-total">
-
-                                <span>
-                                    Estimated Total
-                                </span>
-
-                                <strong>
-                                    Rs.
-                                    <?= number_format(
-                                        $cartTotal,
-                                        2
-                                    ) ?>
-                                </strong>
-
                             </div>
 
                         </div>
 
+                    <?php endforeach; ?>
 
-                        <a href="checkout.php" class="checkout-btn">
-
-                            <i class="fa-solid fa-arrow-right"></i>
-
-                            Continue to Checkout
-
-                        </a>
-
-                    <?php endif; ?>
-
-                </aside>
+                <?php endif; ?>
 
             </div>
 
-        <?php endif; ?>
+        </div>
 
-    </main>
+    <?php endif; ?>
 
 </div>
+
+<?php
+include __DIR__ . "/partials/footer.php";
+?>
