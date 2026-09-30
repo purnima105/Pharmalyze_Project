@@ -663,7 +663,7 @@ include __DIR__ . "/partials/header.php";
             <p>Search medicines and compare available suppliers.</p>
         </div>
 
-        <a href="purchase_cart.php" class="cart-button">
+        <a href="purchase_cart" class="cart-button">
             <i class="fa-solid fa-cart-shopping"></i>
             Purchase Cart
         </a>
