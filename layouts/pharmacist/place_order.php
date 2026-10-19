@@ -1,14 +1,8 @@
 <?php
-
 session_start();
-
 require_once __DIR__ . '/../../config/conn.php';
 
-/*
-|--------------------------------------------------------------------------
-| LOGIN CHECK
-|--------------------------------------------------------------------------
-*/
+/*LOGIN CHECK*/
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: ../../login.php");
@@ -17,11 +11,7 @@ if (!isset($_SESSION['user_id'])) {
 
 $user_id = (int) $_SESSION['user_id'];
 
-/*
-|--------------------------------------------------------------------------
-| ONLY PHARMACIST CAN PLACE ORDERS
-|--------------------------------------------------------------------------
-*/
+/* ONLY PHARMACIST CAN PLACE ORDERS*/
 
 if (
     !isset($_SESSION['user_role']) ||
@@ -31,27 +21,15 @@ if (
     exit;
 }
 
-/*
-|--------------------------------------------------------------------------
-| DATABASE CONNECTION
-|--------------------------------------------------------------------------
-*/
+/* DATABASE CONNECTION*/
 
 if (!isset($conn) || !$conn) {
     die("Database connection failed.");
 }
 
-/*
-|--------------------------------------------------------------------------
-| GET PHARMACY
-|--------------------------------------------------------------------------
-|
-| orders.p_id references pharmacies.id
-|
-*/
+/* GET PHARMACY*/
 
 $pharmacy = null;
-
 $stmt = $conn->prepare("
     SELECT
         id,
@@ -86,17 +64,7 @@ if (!$pharmacy) {
 
 $pharmacy_id = (int) $pharmacy['id'];
 
-/*
-|--------------------------------------------------------------------------
-| FIND CURRENT CART ORDER
-|--------------------------------------------------------------------------
-|
-| The cart is stored in the database.
-|
-| We find the latest order belonging to this pharmacy
-| whose status is 'in_cart'.
-|
-*/
+/* FIND CURRENT CART ORDER*/
 
 $cartOrder = null;
 
@@ -132,34 +100,12 @@ $stmt->close();
 */
 
 if (!$cartOrder) {
-
     $_SESSION['error_message'] = "Your cart is empty.";
-
     header("Location: purchase_cart.php");
     exit;
 }
 
 $order_id = (int) $cartOrder['id'];
-
-/*
-|--------------------------------------------------------------------------
-| GET CART ITEMS
-|--------------------------------------------------------------------------
-|
-| orders
-|   ↓
-| supplier_orders
-|   ↓
-| orders_items
-|   ↓
-| supplier_medicine
-|   ↓
-| batches
-|   ↓
-| medicines
-|
-|--------------------------------------------------------------------------
-*/
 
 $cartItems = [];
 $grandTotal = 0;
@@ -430,25 +376,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "Payment Method: " .
             strtoupper($payment_method);
 
-        /*
-        |--------------------------------------------------------------------------
-        | SET PAYMENT STATUS
-        |--------------------------------------------------------------------------
-        |
-        | COD:
-        | payment_status = unpaid
-        |
-        | eSewa:
-        | payment_status = pending
-        |
-        */
+        /*SET PAYMENT STATUS*/
 
         if ($payment_method === 'cod') {
-
             $payment_status = 'unpaid';
-
         } else {
-
             $payment_status = 'pending';
         }
 
@@ -456,15 +388,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         |--------------------------------------------------------------------------
         | UPDATE MAIN ORDER
         |--------------------------------------------------------------------------
-        |
-        | in_cart → pending
-        |
-        | payment_method:
-        | cod / esewa
-        |
-        | payment_status:
-        | unpaid / pending
-        |
         */
 
         $stmt = $conn->prepare("
@@ -503,9 +426,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         |--------------------------------------------------------------------------
         | UPDATE SUPPLIER ORDERS
         |--------------------------------------------------------------------------
-        |
-        | in_cart → pending
-        |
         */
 
         $stmt = $conn->prepare("
@@ -537,11 +457,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         |--------------------------------------------------------------------------
         | COD ONLY
         |--------------------------------------------------------------------------
-        |
-        | For COD, order is confirmed immediately.
-        |
-        | Therefore stock is reduced now.
-        |
         */
 
         if ($payment_method === 'cod') {
@@ -615,23 +530,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         |--------------------------------------------------------------------------
         | ESEWA
         |--------------------------------------------------------------------------
-        |
-        | At this point:
-        |
-        | orders.status       = pending
-        | payment_method      = esewa
-        | payment_status      = pending
-        |
-        | Stock has NOT been reduced.
-        |
-        | Now send the user to eSewa.
-        |
         */
 
         if ($payment_method === 'esewa') {
 
-            $_SESSION['esewa_order_id'] = $order_id;
-            $_SESSION['esewa_amount'] = $grandTotal;
+            // $_SESSION['esewa_order_id'] = $order_id;
+            // $_SESSION['esewa_amount'] = $grandTotal;
 
             header(
                 "Location: esewa.php?order_id=" .
@@ -677,27 +581,13 @@ unset($_SESSION['success_message']);
 ?>
 
 <!DOCTYPE html>
-
 <html lang="en">
-
 <head>
-
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Place Order | Pharmalyze</title>
-
-    <link
-        rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
-    >
-
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
-
         * {
             margin: 0;
             padding: 0;
@@ -947,7 +837,7 @@ unset($_SESSION['success_message']);
             background: #f8fcfb;
         }
 
-        .payment-option input:checked + .payment-label {
+        .payment-option input:checked+.payment-label {
             border-color: #00a98f;
             background: #effaf7;
         }
@@ -961,15 +851,11 @@ unset($_SESSION['success_message']);
             flex-shrink: 0;
         }
 
-        .payment-option input:checked
-        + .payment-label
-        .radio-circle {
+        .payment-option input:checked+.payment-label .radio-circle {
             border-color: #00a98f;
         }
 
-        .payment-option input:checked
-        + .payment-label
-        .radio-circle::after {
+        .payment-option input:checked+.payment-label .radio-circle::after {
             content: "";
             position: absolute;
             width: 8px;
@@ -1117,557 +1003,319 @@ unset($_SESSION['success_message']);
                 width: 100%;
             }
         }
-
     </style>
-
 </head>
-
 <body>
+    <div class="page-wrapper">
+        <div class="page-header">
+            <h1>Place Order</h1>
+            <p>
+                Review your pharmacy details and select your preferred payment method.
+            </p>
+        </div>
+        <?php if ($error_message): ?>
+            <div class="notice error">
+                <i class="fa-solid fa-circle-exclamation"></i>
+                <?= htmlspecialchars($error_message) ?>
+            </div>
+        <?php endif; ?>
 
-<div class="page-wrapper">
+        <?php if ($success_message): ?>
+            <div class="notice success">
+                <i class="fa-solid fa-circle-check"></i>
+                <?= htmlspecialchars($success_message) ?>
+            </div>
+        <?php endif; ?>
 
-    <div class="page-header">
+        <form method="POST" id="orderForm">
+            <div class="checkout-grid">
+                <!-- LEFT SIDE -->
+                <div>
+                    <div class="card">
+                        <div class="card-header">
+                            <i class="fa-solid fa-hospital"></i>
+                            <h2>Pharmacy Details</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="pharmacy-profile">
+                                <div class="pharmacy-logo">
+                                    <?php if (!empty($pharmacy['logo'])): ?>
+                                        <img src="<?= htmlspecialchars($pharmacy['logo']) ?>" alt="Pharmacy Logo">
+                                    <?php else: ?>
+                                        <i class="fa-solid fa-prescription-bottle-medical"></i>
+                                    <?php endif; ?>
+                                </div>
+                                <div>
+                                    <h3>
+                                        <?= htmlspecialchars($pharmacy['name']) ?>
+                                    </h3>
+                                    <span>
+                                        Registration No:
+                                        <?= htmlspecialchars($pharmacy['registration_no']) ?>
+                                    </span>
+                                </div>
+                            </div>
 
-        <h1>Place Order</h1>
+                            <div class="details">
+                                <div class="detail-item">
+                                    <div class="detail-icon">
+                                        <i class="fa-solid fa-phone"></i>
+                                    </div>
+                                    <div class="detail-content">
+                                        <small>Phone</small>
+                                        <strong>
+                                            <?= htmlspecialchars($pharmacy['phone']) ?>
+                                        </strong>
+                                    </div>
+                                </div>
 
-        <p>
-            Review your pharmacy details and select your preferred payment method.
-        </p>
+                                <div class="detail-item">
+                                    <div class="detail-icon">
+                                        <i class="fa-solid fa-envelope"></i>
+                                    </div>
+                                    <div class="detail-content">
+                                        <small>Email</small>
+                                        <strong>
+                                            <?= htmlspecialchars($pharmacy['email']) ?>
+                                        </strong>
+                                    </div>
+                                </div>
 
+
+                                <div class="detail-item">
+                                    <div class="detail-icon">
+                                        <i class="fa-solid fa-file-invoice"></i>
+                                    </div>
+                                    <div class="detail-content">
+                                        <small>PAN Number</small>
+                                        <strong>
+                                            <?= htmlspecialchars($pharmacy['pan_no']) ?>
+                                        </strong>
+                                    </div>
+                                </div>
+
+                                <div class="detail-item">
+                                    <div class="detail-icon">
+                                        <i class="fa-solid fa-location-dot"></i>
+                                    </div>
+                                    <div class="detail-content">
+                                        <small>Location</small>
+                                        <strong>
+                                            <?= htmlspecialchars($pharmacy['municipality']) ?>,
+                                            <?= htmlspecialchars($pharmacy['district']) ?>
+                                        </strong>
+                                    </div>
+                                </div>
+
+                                <div class="detail-item full-width">
+                                    <div class="detail-icon">
+                                        <i class="fa-solid fa-map-location-dot"></i>
+                                    </div>
+                                    <div class="detail-content">
+                                        <small>Address</small>
+                                        <strong>
+                                            Ward
+                                            <?= htmlspecialchars($pharmacy['ward']) ?>,
+                                            <?= htmlspecialchars($pharmacy['street'] ?? '') ?>,
+                                            <?= htmlspecialchars($pharmacy['municipality']) ?>,
+                                            <?= htmlspecialchars($pharmacy['district']) ?>,
+                                            <?= htmlspecialchars($pharmacy['province']) ?>
+                                        </strong>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT SIDE -->
+                <div>
+                    <!-- ORDER SUMMARY -->
+                    <div class="card">
+                        <div class="card-header">
+                            <i class="fa-solid fa-receipt"></i>
+                            <h2>Order Summary</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="order-items">
+                                <?php foreach ($cartItems as $item): ?>
+                                    <div class="order-item">
+                                        <div class="medicine-info">
+                                            <div class="medicine-name">
+                                                <?= htmlspecialchars($item['brand_name']) ?>
+                                                <?php if (!empty($item['strength'])): ?>
+                                                    <?= htmlspecialchars($item['strength']) ?>
+                                                <?php endif; ?>
+                                            </div>
+                                            <div class="medicine-meta">
+                                                <?= htmlspecialchars($item['generic_name']) ?>
+                                                · Qty:
+                                                <?= (int) $item['order_quantity'] ?>
+                                            </div>
+                                        </div>
+                                        <div class="item-price">
+                                            <strong>
+                                                NPR
+                                                <?= number_format($item['item_total'], 2) ?>
+                                            </strong>
+                                            <span>
+                                                NPR
+                                                <?= number_format($item['unit_price'], 2) ?>
+                                                / unit
+                                            </span>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+
+                            <div class="total-box">
+                                <div class="total-row">
+                                    <span>Subtotal</span>
+                                    <span>
+                                        NPR <?= number_format($grandTotal, 2) ?>
+                                    </span>
+                                </div>
+
+                                <div class="total-row">
+                                    <span>Delivery</span>
+                                    <span>Free</span>
+                                </div>
+
+                                <div class="total-row grand">
+                                    <span>Total</span>
+                                    <span>
+                                        NPR <?= number_format($grandTotal, 2) ?>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    <!-- PAYMENT -->
+                    <div class="card" style="margin-top: 20px;">
+                        <div class="card-header">
+                            <i class="fa-solid fa-credit-card"></i>
+                            <h2>Payment Method</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="payment-title">
+                                Choose how you want to pay
+                            </div>
+                            <!-- COD -->
+                            <div class="payment-option">
+                                <input type="radio" name="payment_method" id="cod" value="cod" checked>
+                                <label for="cod" class="payment-label">
+                                    <div class="radio-circle"></div>
+                                    <div class="payment-icon">
+                                        <i class="fa-solid fa-truck"></i>
+                                    </div>
+                                    <div class="payment-info">
+                                        <strong>
+                                            Cash on Delivery
+                                        </strong>
+                                        <span>
+                                            Pay when the order is delivered.
+                                        </span>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <!-- ESEWA -->
+                            <div class="payment-option">
+                                <input type="radio" name="payment_method" id="esewa" value="esewa">
+                                <label for="esewa" class="payment-label">
+                                    <div class="radio-circle"></div>
+                                    <div class="payment-icon">
+                                        <i class="fa-solid fa-wallet"></i>
+                                    </div>
+                                    <div class="payment-info">
+                                        <strong>
+                                            eSewa
+                                        </strong>
+                                        <span>
+                                            Pay securely using eSewa.
+                                        </span>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <!-- BUTTONS -->
+                            <div class="actions">
+                                <a href="purchase_cart.php" class="btn btn-cancel">
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                    Cancel
+                                </a>
+
+                                <button type="submit" class="btn btn-payment" id="paymentButton">
+                                    <i class="fa-solid fa-lock"></i>
+                                    <span id="buttonText">
+                                        Place Order
+                                    </span>
+                                </button>
+                            </div>
+
+                            <div class="security-note">
+                                <i class="fa-solid fa-shield-halved"></i>
+                                Your order information is securely processed.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </form>
     </div>
 
-    <?php if ($error_message): ?>
-
-        <div class="notice error">
-
-            <i class="fa-solid fa-circle-exclamation"></i>
-
-            <?= htmlspecialchars($error_message) ?>
-
-        </div>
-
-    <?php endif; ?>
-
-    <?php if ($success_message): ?>
-
-        <div class="notice success">
-
-            <i class="fa-solid fa-circle-check"></i>
-
-            <?= htmlspecialchars($success_message) ?>
-
-        </div>
-
-    <?php endif; ?>
-
-
-    <form method="POST" id="orderForm">
-
-        <div class="checkout-grid">
-
-            <!-- LEFT SIDE -->
-
-            <div>
-
-                <div class="card">
-
-                    <div class="card-header">
-
-                        <i class="fa-solid fa-hospital"></i>
-
-                        <h2>Pharmacy Details</h2>
-
-                    </div>
-
-                    <div class="card-body">
-
-                        <div class="pharmacy-profile">
-
-                            <div class="pharmacy-logo">
-
-                                <?php if (!empty($pharmacy['logo'])): ?>
-
-                                    <img
-                                        src="<?= htmlspecialchars($pharmacy['logo']) ?>"
-                                        alt="Pharmacy Logo"
-                                    >
-
-                                <?php else: ?>
-
-                                    <i class="fa-solid fa-prescription-bottle-medical"></i>
-
-                                <?php endif; ?>
-
-                            </div>
-
-                            <div>
-
-                                <h3>
-                                    <?= htmlspecialchars($pharmacy['name']) ?>
-                                </h3>
-
-                                <span>
-                                    Registration No:
-                                    <?= htmlspecialchars($pharmacy['registration_no']) ?>
-                                </span>
-
-                            </div>
-
-                        </div>
-
-
-                        <div class="details">
-
-                            <div class="detail-item">
-
-                                <div class="detail-icon">
-                                    <i class="fa-solid fa-phone"></i>
-                                </div>
-
-                                <div class="detail-content">
-
-                                    <small>Phone</small>
-
-                                    <strong>
-                                        <?= htmlspecialchars($pharmacy['phone']) ?>
-                                    </strong>
-
-                                </div>
-
-                            </div>
-
-
-                            <div class="detail-item">
-
-                                <div class="detail-icon">
-                                    <i class="fa-solid fa-envelope"></i>
-                                </div>
-
-                                <div class="detail-content">
-
-                                    <small>Email</small>
-
-                                    <strong>
-                                        <?= htmlspecialchars($pharmacy['email']) ?>
-                                    </strong>
-
-                                </div>
-
-                            </div>
-
-
-                            <div class="detail-item">
-
-                                <div class="detail-icon">
-                                    <i class="fa-solid fa-file-invoice"></i>
-                                </div>
-
-                                <div class="detail-content">
-
-                                    <small>PAN Number</small>
-
-                                    <strong>
-                                        <?= htmlspecialchars($pharmacy['pan_no']) ?>
-                                    </strong>
-
-                                </div>
-
-                            </div>
-
-
-                            <div class="detail-item">
-
-                                <div class="detail-icon">
-                                    <i class="fa-solid fa-location-dot"></i>
-                                </div>
-
-                                <div class="detail-content">
-
-                                    <small>Location</small>
-
-                                    <strong>
-                                        <?= htmlspecialchars($pharmacy['municipality']) ?>,
-                                        <?= htmlspecialchars($pharmacy['district']) ?>
-                                    </strong>
-
-                                </div>
-
-                            </div>
-
-
-                            <div class="detail-item full-width">
-
-                                <div class="detail-icon">
-                                    <i class="fa-solid fa-map-location-dot"></i>
-                                </div>
-
-                                <div class="detail-content">
-
-                                    <small>Address</small>
-
-                                    <strong>
-
-                                        Ward
-                                        <?= htmlspecialchars($pharmacy['ward']) ?>,
-
-                                        <?= htmlspecialchars($pharmacy['street'] ?? '') ?>,
-
-                                        <?= htmlspecialchars($pharmacy['municipality']) ?>,
-
-                                        <?= htmlspecialchars($pharmacy['district']) ?>,
-
-                                        <?= htmlspecialchars($pharmacy['province']) ?>
-
-                                    </strong>
-
-                                </div>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <!-- RIGHT SIDE -->
-
-            <div>
-
-                <!-- ORDER SUMMARY -->
-
-                <div class="card">
-
-                    <div class="card-header">
-
-                        <i class="fa-solid fa-receipt"></i>
-
-                        <h2>Order Summary</h2>
-
-                    </div>
-
-                    <div class="card-body">
-
-                        <div class="order-items">
-
-                            <?php foreach ($cartItems as $item): ?>
-
-                                <div class="order-item">
-
-                                    <div class="medicine-info">
-
-                                        <div class="medicine-name">
-
-                                            <?= htmlspecialchars($item['brand_name']) ?>
-
-                                            <?php if (!empty($item['strength'])): ?>
-
-                                                <?= htmlspecialchars($item['strength']) ?>
-
-                                            <?php endif; ?>
-
-                                        </div>
-
-                                        <div class="medicine-meta">
-
-                                            <?= htmlspecialchars($item['generic_name']) ?>
-
-                                            · Qty:
-                                            <?= (int) $item['order_quantity'] ?>
-
-                                        </div>
-
-                                    </div>
-
-                                    <div class="item-price">
-
-                                        <strong>
-                                            NPR
-                                            <?= number_format($item['item_total'], 2) ?>
-                                        </strong>
-
-                                        <span>
-                                            NPR
-                                            <?= number_format($item['unit_price'], 2) ?>
-                                            / unit
-                                        </span>
-
-                                    </div>
-
-                                </div>
-
-                            <?php endforeach; ?>
-
-                        </div>
-
-
-                        <div class="total-box">
-
-                            <div class="total-row">
-
-                                <span>Subtotal</span>
-
-                                <span>
-                                    NPR <?= number_format($grandTotal, 2) ?>
-                                </span>
-
-                            </div>
-
-                            <div class="total-row">
-
-                                <span>Delivery</span>
-
-                                <span>Free</span>
-
-                            </div>
-
-                            <div class="total-row grand">
-
-                                <span>Total</span>
-
-                                <span>
-                                    NPR <?= number_format($grandTotal, 2) ?>
-                                </span>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-
-                <!-- PAYMENT -->
-
-                <div
-                    class="card"
-                    style="margin-top: 20px;"
-                >
-
-                    <div class="card-header">
-
-                        <i class="fa-solid fa-credit-card"></i>
-
-                        <h2>Payment Method</h2>
-
-                    </div>
-
-                    <div class="card-body">
-
-                        <div class="payment-title">
-                            Choose how you want to pay
-                        </div>
-
-
-                        <!-- COD -->
-
-                        <div class="payment-option">
-
-                            <input
-                                type="radio"
-                                name="payment_method"
-                                id="cod"
-                                value="cod"
-                                checked
-                            >
-
-                            <label
-                                for="cod"
-                                class="payment-label"
-                            >
-
-                                <div class="radio-circle"></div>
-
-                                <div class="payment-icon">
-                                    <i class="fa-solid fa-truck"></i>
-                                </div>
-
-                                <div class="payment-info">
-
-                                    <strong>
-                                        Cash on Delivery
-                                    </strong>
-
-                                    <span>
-                                        Pay when the order is delivered.
-                                    </span>
-
-                                </div>
-
-                            </label>
-
-                        </div>
-
-
-                        <!-- ESEWA -->
-
-                        <div class="payment-option">
-
-                            <input
-                                type="radio"
-                                name="payment_method"
-                                id="esewa"
-                                value="esewa"
-                            >
-
-                            <label
-                                for="esewa"
-                                class="payment-label"
-                            >
-
-                                <div class="radio-circle"></div>
-
-                                <div class="payment-icon">
-                                    <i class="fa-solid fa-wallet"></i>
-                                </div>
-
-                                <div class="payment-info">
-
-                                    <strong>
-                                        eSewa
-                                    </strong>
-
-                                    <span>
-                                        Pay securely using eSewa.
-                                    </span>
-
-                                </div>
-
-                            </label>
-
-                        </div>
-
-
-                        <!-- BUTTONS -->
-
-                        <div class="actions">
-
-                            <a
-                                href="purchase_cart.php"
-                                class="btn btn-cancel"
-                            >
-
-                                <i class="fa-solid fa-arrow-left"></i>
-
-                                Cancel
-
-                            </a>
-
-                            <button
-                                type="submit"
-                                class="btn btn-payment"
-                                id="paymentButton"
-                            >
-
-                                <i class="fa-solid fa-lock"></i>
-
-                                <span id="buttonText">
-                                    Place Order
-                                </span>
-
-                            </button>
-
-                        </div>
-
-
-                        <div class="security-note">
-
-                            <i class="fa-solid fa-shield-halved"></i>
-
-                            Your order information is securely processed.
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
-
-    </form>
-
-</div>
-
-
-<script>
-
-    const codRadio = document.getElementById('cod');
-    const esewaRadio = document.getElementById('esewa');
-    const buttonText = document.getElementById('buttonText');
-    const paymentButton = document.getElementById('paymentButton');
-    const orderForm = document.getElementById('orderForm');
-
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE BUTTON TEXT
-    |--------------------------------------------------------------------------
-    */
-
-    function updateButton() {
-
-        if (esewaRadio.checked) {
-
-            buttonText.textContent = 'Pay with eSewa';
-
-        } else {
-
-            buttonText.textContent = 'Place Order';
-
-        }
-    }
-
-    codRadio.addEventListener(
-        'change',
-        updateButton
-    );
-
-    esewaRadio.addEventListener(
-        'change',
-        updateButton
-    );
-
-    updateButton();
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | PREVENT DOUBLE SUBMISSION
-    |--------------------------------------------------------------------------
-    */
-
-    orderForm.addEventListener(
-        'submit',
-        function () {
-
-            paymentButton.disabled = true;
-
-            paymentButton.style.opacity = '0.7';
-
-            paymentButton.style.cursor = 'not-allowed';
-
+    <script>
+        const codRadio = document.getElementById('cod');
+        const esewaRadio = document.getElementById('esewa');
+        const buttonText = document.getElementById('buttonText');
+        const paymentButton = document.getElementById('paymentButton');
+        const orderForm = document.getElementById('orderForm');
+        /*
+        |--------------------------------------------------------------------------
+        | UPDATE BUTTON TEXT
+        |--------------------------------------------------------------------------
+        */
+
+        function updateButton() {
             if (esewaRadio.checked) {
-
-                buttonText.textContent =
-                    'Connecting to eSewa...';
-
+                buttonText.textContent = 'Pay with eSewa';
             } else {
-
-                buttonText.textContent =
-                    'Placing Order...';
-
+                buttonText.textContent = 'Place Order';
             }
-
         }
-    );
+        codRadio.addEventListener(
+            'change',
+            updateButton
+        );
 
-</script>
+        esewaRadio.addEventListener(
+            'change',
+            updateButton
+        );
 
+        updateButton();
+        /*
+        |--------------------------------------------------------------------------
+        | PREVENT DOUBLE SUBMISSION
+        |--------------------------------------------------------------------------
+        */
+        orderForm.addEventListener(
+            'submit',
+            function () {
+                paymentButton.disabled = true;
+                paymentButton.style.opacity = '0.7';
+                paymentButton.style.cursor = 'not-allowed';
+                if (esewaRadio.checked) {
+                    buttonText.textContent =
+                        'Connecting to eSewa...';
+                } else {
+                    buttonText.textContent =
+                        'Placing Order...';
+                }
+            }
+        );
+    </script>
 </body>
-
 </html>
