@@ -2,7 +2,7 @@
 
 $title = "Inventory";
 
-include '../partials/header.php';
+include 'partials/header.php';
 require_once __DIR__ . '/../../config/conn.php';
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -258,12 +258,8 @@ $result = mysqli_stmt_get_result($stmt);
 
                 <i class="fa-solid fa-magnifying-glass"></i>
 
-                <input
-                    type="text"
-                    name="search"
-                    placeholder="Search by generic, brand, manufacturer or batch..."
-                    value="<?= htmlspecialchars($search); ?>"
-                >
+                <input type="text" name="search" placeholder="Search by generic, brand, manufacturer or batch..."
+                    value="<?= htmlspecialchars($search); ?>">
 
             </form>
 
@@ -468,21 +464,16 @@ $result = mysqli_stmt_get_result($stmt);
                         <!-- Actions -->
                         <td>
 
-                            <a
-                                href="edit_medicine.php?id=<?= (int) $row['id']; ?>&batch_id=<?= (int) $row['batch_id']; ?>"
-                                class="edit"
-                            >
+                            <a href="edit_medicine.php?id=<?= (int) $row['id']; ?>&batch_id=<?= (int) $row['batch_id']; ?>"
+                                class="edit">
 
                                 <i class="fa-solid fa-pen"></i>
 
                             </a>
 
 
-                            <a
-                                href="delete_medicine.php?id=<?= (int) $row['id']; ?>&batch_id=<?= (int) $row['batch_id']; ?>"
-                                class="delete"
-                                onclick="return confirm('Delete this medicine?')"
-                            >
+                            <a href="delete_medicine.php?id=<?= (int) $row['id']; ?>&batch_id=<?= (int) $row['batch_id']; ?>"
+                                class="delete" onclick="return confirm('Delete this medicine?')">
 
                                 <i class="fa-solid fa-trash"></i>
 
@@ -498,10 +489,7 @@ $result = mysqli_stmt_get_result($stmt);
 
                 <tr>
 
-                    <td
-                        colspan="10"
-                        style="text-align:center;padding:25px;"
-                    >
+                    <td colspan="10" style="text-align:center;padding:25px;">
 
                         No medicine found.
 
@@ -520,6 +508,6 @@ $result = mysqli_stmt_get_result($stmt);
 
 <?php
 
-include '../partials/footer.php';
+include 'partials/footer.php';
 
 ?>

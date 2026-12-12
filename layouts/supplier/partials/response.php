@@ -41,7 +41,7 @@ $flashMessagesJson = json_encode($flashMessages);
             toast: true,
             position: 'top-end',        // Top right corner
             showConfirmButton: false,   // No OK button
-            timer: 3000,                // 3 seconds
+            timer: 2000,                // 2 seconds
             timerProgressBar: true,     // Show progress bar
             didOpen: (toast) => {
                 toast.addEventListener('mouseenter', Swal.stopTimer);

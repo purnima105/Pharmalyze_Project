@@ -2,138 +2,139 @@
 
     <?php
     $currentPage = basename($_SERVER['PHP_SELF'], '.php');
+
+    $basePath = '/Pharmalyze/layouts/admin/';
     ?>
 
-    <!-- SIDEBAR -->
     <aside class="sidebar">
 
         <!-- LOGO -->
         <div class="sidebar-logo">
 
             <div class="logo-icon">
-                <img src="../../assets/logo.png" alt="Logo of Pharmalyze" width="50" height="50">
+                <img src="/Pharmalyze/assets/logo.png"
+                    alt="Pharmalyze Logo"
+                    width="50"
+                    height="50">
             </div>
 
             <div class="logo-text">
                 <span>Pharmalyze</span>
-                <small>Pharmacy Management</small>
             </div>
 
         </div>
 
-
         <!-- MAIN NAVIGATION -->
         <div class="sidebar-section">
 
-            <p class="sidebar-label">
-                 MENU
-            </p>
+            <p class="sidebar-label">MENU</p>
 
-
-            <a href="dashboard" class="sidebar-link <?= $currentPage == 'dashboard' ? 'active' : '' ?>">
+            <!-- DASHBOARD -->
+            <a href="<?= $basePath ?>dashboard"
+                class="sidebar-link <?= $currentPage == 'dashboard' ? 'active' : '' ?>">
 
                 <span class="nav-icon">
                     <i class="fa-solid fa-house"></i>
                 </span>
 
-                <span class="nav-text">
-                    Dashboard
-                </span>
+                <span class="nav-text">Dashboard</span>
 
             </a>
 
-
-            <a href="inventory" class="sidebar-link <?= $currentPage == 'inventory' ? 'active' : '' ?>">
+            <!-- VERIFICATIONS -->
+            <a href="<?= $basePath ?>verifications"
+                class="sidebar-link <?= $currentPage == 'verifications' ? 'active' : '' ?>">
 
                 <span class="nav-icon">
-                    <i class="fa-solid fa-boxes-stacked"></i>
+                    <i class="fa-solid fa-file-circle-check"></i>
                 </span>
 
-                <span class="nav-text">
-                    Inventory
-                </span>
+                <span class="nav-text">Verifications</span>
 
             </a>
 
-
-            <a href="purchase" class="sidebar-link <?= $currentPage == 'purchase' ? 'active' : '' ?>">
+            <!-- USERS -->
+            <a href="<?= $basePath ?>users"
+                class="sidebar-link <?= $currentPage == 'users' ? 'active' : '' ?>">
 
                 <span class="nav-icon">
-                    <i class="fa-solid fa-cart-shopping"></i>
+                    <i class="fa-solid fa-users"></i>
                 </span>
 
-                <span class="nav-text">
-                    Purchase
-                </span>
+                <span class="nav-text">Users</span>
 
             </a>
 
-
-            <a href="report" class="sidebar-link <?= $currentPage == 'report' ? 'active' : '' ?>">
+            <!-- PHARMACIES -->
+            <a href="<?= $basePath ?>pharmacies"
+                class="sidebar-link <?= $currentPage == 'pharmacies' ? 'active' : '' ?>">
 
                 <span class="nav-icon">
-                    <i class="fa-solid fa-chart-column"></i>
+                    <i class="fa-solid fa-hospital"></i>
                 </span>
 
-                <span class="nav-text">
-                    Reports
-                </span>
+                <span class="nav-text">Pharmacies</span>
 
             </a>
 
+            <!-- SUPPLIERS -->
+            <a href="<?= $basePath ?>suppliers"
+                class="sidebar-link <?= $currentPage == 'suppliers' ? 'active' : '' ?>">
 
-            <a href="setting" class="sidebar-link <?= $currentPage == 'setting' ? 'active' : '' ?>">
+                <span class="nav-icon">
+                    <i class="fa-solid fa-truck-fast"></i>
+                </span>
+
+                <span class="nav-text">Suppliers</span>
+
+            </a>
+
+            <!-- SETTINGS -->
+            <a href="<?= $basePath ?>settings"
+                class="sidebar-link <?= $currentPage == 'settings' ? 'active' : '' ?>">
 
                 <span class="nav-icon">
                     <i class="fa-solid fa-gear"></i>
                 </span>
 
-                <span class="nav-text">
-                    Settings
-                </span>
+                <span class="nav-text">Settings</span>
 
             </a>
 
         </div>
-
 
         <!-- BOTTOM AREA -->
         <div class="sidebar-bottom">
 
             <div class="sidebar-divider"></div>
 
-            <p class="sidebar-label">
-                ACCOUNT
-            </p>
-
+            <p class="sidebar-label">ACCOUNT</p>
 
             <!-- PROFILE -->
-            <a href="profile" class="sidebar-link profile-link <?= $currentPage == 'profile' ? 'active' : '' ?>">
+            <a href="<?= $basePath ?>profile"
+                class="sidebar-link profile-link <?= $currentPage == 'profile' ? 'active' : '' ?>">
 
                 <span class="nav-icon">
                     <i class="fa-solid fa-user"></i>
                 </span>
 
-                <span class="nav-text">
-                    Profile
-                </span>
+                <span class="nav-text">Profile</span>
 
             </a>
 
-
             <!-- LOGOUT -->
-            <a href="../../auth/logout" class="sidebar-link logout-link">
+            <a href="/Pharmalyze/auth/logout"
+                class="sidebar-link logout-link">
 
                 <span class="nav-icon">
                     <i class="fa-solid fa-right-from-bracket"></i>
                 </span>
 
-                <span class="nav-text">
-                    Logout
-                </span>
+                <span class="nav-text">Logout</span>
 
             </a>
 
         </div>
 
     </aside>
+</div>

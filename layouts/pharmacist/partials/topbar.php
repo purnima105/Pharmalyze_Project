@@ -76,7 +76,7 @@ $role = $user['role_name']; // Admin, Pharmacist, Supplier
                         New supplier order delivered
                     </div>
 
-                    <a href="notification">View More</a>
+                    <a href="../common/notifications">View More</a>
 
                 </div>
 
