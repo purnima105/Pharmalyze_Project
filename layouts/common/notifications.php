@@ -745,39 +745,29 @@ if ($user_role === 'Admin') {
             <div class="notification-list">
 
                 <?php foreach ($notifications as $notification): ?>
-
                     <?php
                     $type = $notification['type'];
-
                     $details = $type_details[$type] ?? [
                         'label' => 'Notification',
                         'icon' => 'fa-bell',
                         'class' => 'order'
                     ];
-
                     $is_read = (int)$notification['is_read'] === 1;
-
                     $timestamp = strtotime($notification['created_at']);
-
                     $time_label = $timestamp
                         ? date('M j, Y · g:i A', $timestamp)
                         : $notification['created_at'];
                     ?>
-
                     <div class="notification-item <?= !$is_read ? 'unread' : '' ?>">
-
                         <div class="notification-icon <?= e($details['class']) ?>">
                             <i class="fa-solid <?= e($details['icon']) ?>"></i>
                         </div>
 
                         <div class="notification-content">
-
                             <div class="title-row">
-
                                 <span class="notification-title">
                                     <?= e($notification['title']) ?>
                                 </span>
-
                                 <span class="type-badge">
                                     <?= e($details['label']) ?>
                                 </span>
