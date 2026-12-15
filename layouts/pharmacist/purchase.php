@@ -327,7 +327,7 @@ include __DIR__ . "/partials/header.php";
         align-items: center;
         gap: 8px;
         padding: 11px 18px;
-        background: #0984e3;
+        background: #00b894;
         color: white;
         text-decoration: none;
         border-radius: 8px;
@@ -337,7 +337,7 @@ include __DIR__ . "/partials/header.php";
     }
 
     .cart-button:hover {
-        background: #0876c9;
+        background: #009f80;
     }
 
     .search-box {
@@ -370,17 +370,17 @@ include __DIR__ . "/partials/header.php";
 
     .search-btn {
         height: 45px;
-        padding: 0 22px;
+        padding: 2px 18px;
         border: none;
         border-radius: 8px;
-        background: #0984e3;
+        background: #00b894;
         color: white;
         font-weight: 600;
         cursor: pointer;
     }
 
     .search-btn:hover {
-        background: #0876c9;
+        background: #009f80;
     }
 
     .medicine-summary {

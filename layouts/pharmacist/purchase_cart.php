@@ -1441,10 +1441,10 @@ include __DIR__ . "/partials/header.php";
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    background: #0984e3;
+    background: #00b894;
     color: white;
     text-decoration: none;
-    padding: 11px 18px;
+    padding: 10px;
     border-radius: 8px;
     font-weight: 600;
     font-size: 14px;
@@ -1537,7 +1537,7 @@ include __DIR__ . "/partials/header.php";
                 href="purchase.php"
                 class="browse-btn"
             >
-                <i class="fa-solid fa-pills"></i>
+                <!-- <i class="fa-solid fa-pills"></i> -->
                 Browse Medicines
             </a>
 

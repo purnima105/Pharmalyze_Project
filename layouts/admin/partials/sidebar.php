@@ -43,13 +43,13 @@
 
             <!-- VERIFICATIONS -->
             <a href="<?= $basePath ?>verifications"
-                class="sidebar-link <?= $currentPage == 'verifications' ? 'active' : '' ?>">
+                class="sidebar-link <?= $currentPage == 'verification' ? 'active' : '' ?>">
 
                 <span class="nav-icon">
                     <i class="fa-solid fa-file-circle-check"></i>
                 </span>
 
-                <span class="nav-text">Verifications</span>
+                <span class="nav-text">Verification</span>
 
             </a>
 

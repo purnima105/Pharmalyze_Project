@@ -445,7 +445,7 @@ include 'partials/header.php';
 
 
             <!-- DANGER ZONE -->
-            <section class="danger-card">
+            <!-- <section class="danger-card">
 
                 <div>
 
@@ -473,7 +473,7 @@ include 'partials/header.php';
 
                 </a>
 
-            </section>
+            </section> -->
 
 
         </main>

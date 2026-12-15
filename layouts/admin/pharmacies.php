@@ -3,7 +3,7 @@ session_start();
 require_once __DIR__ . '/../../config/conn.php';
 $basePath = '/Pharmalyze/layouts/admin/';
 if (!isset($_SESSION['user_id'])) {
-    header("Location: /Pharmalyze/auth/login.php");
+    header("Location: /Pharmalyze/auth/sign_in.php");
     exit;
 }
 $adminId = (int) $_SESSION['user_id'];
@@ -61,6 +61,8 @@ function e($value)
 {
     return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 'UTF-8');
 }
+
+include 'partials/header.php';
 ?>
 
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -514,6 +516,7 @@ function e($value)
         }
     }
 </style>
+
 
 <main class="main-content">
     <div class="page-header">

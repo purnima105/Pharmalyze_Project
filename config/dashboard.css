@@ -11,11 +11,9 @@ body {
 
 .main-dashboard {
     margin-left: 240px;
-    padding: 20px;
 }
 
 .main-dashboard > h2 {
-    padding-left: 8px;
     font-size: 24px;
     color: #222;
 }

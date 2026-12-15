@@ -90,7 +90,7 @@ $pendingSuppliers = getAdminCount(
 include 'partials/header.php';
 ?>
 
-<link rel="stylesheet" href="../../css/dashboard.css">
+<link rel="stylesheet" href="../../config/dashboard.css">
 <style>
     
 /* ================================

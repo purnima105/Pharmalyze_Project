@@ -565,7 +565,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 <div class="form-actions">
 
-                    <a href="add_medicine.php" class="btn btn-secondary">
+                    <a href="add_medicine" class="btn btn-secondary">
                         <i class="fa-solid fa-arrow-left"></i>
                         Back
                     </a>

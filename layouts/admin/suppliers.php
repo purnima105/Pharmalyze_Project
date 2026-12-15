@@ -29,7 +29,7 @@ $authStmt->execute();
 $admin = $authStmt->get_result()->fetch_assoc();
 
 if (!$admin || strtolower($admin['role_name']) !== 'admin') {
-    header("Location: /Pharmalyze/auth/login.php");
+    header("Location: /Pharmalyze/auth/sign_in.php");
     exit;
 }
 
@@ -850,7 +850,6 @@ include 'partials/header.php';
                         </tr>
 
                     <?php endwhile; ?>
-
                 <?php else: ?>
 
                     <tr>

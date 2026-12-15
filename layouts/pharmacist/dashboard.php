@@ -111,7 +111,7 @@ $expiredMedicines = getDashboardCount(
 include 'partials/header.php';
 ?>
 
-<link rel="stylesheet" href="../../css/dashboard.css">
+<link rel="stylesheet" href="../../config/dashboard.css">
 
 <div class="main-dashboard">
 
