@@ -2,34 +2,29 @@
   --primary: #00a884;
   --primary-dark: #008f70;
   --primary-soft: #e9f8f4;
-
   --blue: #2563eb;
   --blue-soft: #eff6ff;
-
   --danger: #dc2626;
   --danger-soft: #fef2f2;
-
   --warning: #d97706;
   --warning-soft: #fff7ed;
-
   --success: #16803c;
   --success-soft: #ecfdf3;
-
   --text: #17202a;
   --text-light: #64748b;
   --border: #e5e7eb;
-
   --background: #f6f8fa;
   --white: #ffffff;
-
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
 }
+
 .container {
   margin-left: 245px;
   min-height: 100vh;
   background: var(--background);
   box-sizing: border-box;
+  padding: 20px;
 }
 .top {
   display: flex;
@@ -46,7 +41,6 @@
   color: var(--text);
   letter-spacing: -0.3px;
 }
-/* search css */
 .search-box {
   position: relative;
   width: 320px;

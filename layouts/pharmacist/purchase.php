@@ -12,7 +12,7 @@ require_once __DIR__ . "/../../config/conn.php";
    LOGIN CHECK
 --------------------------------------------------------- */
 if (!isset($_SESSION['user_id'])) {
-    header("Location: ../../login.php");
+    header("Location: ../../sign_in");
     exit;
 }
 
@@ -146,26 +146,30 @@ if ($search !== '') {
     |--------------------------------------------------------------------------
     */
     $medicineStmt = $conn->prepare("
-        SELECT
-            m.id,
-            m.generic_name,
-            m.brand_name,
-            m.strength,
-            m.pack_size_per_strip,
-            c.name AS category_name,
-            df.name AS dosage_form_name
-        FROM medicines m
-        LEFT JOIN categories c
-            ON c.id = m.category_id
-        LEFT JOIN dosage_forms df
-            ON df.id = m.dosage_form_id
-        WHERE
-            m.brand_name LIKE ?
-            OR m.generic_name LIKE ?
-            OR m.strength LIKE ?
-        ORDER BY m.id DESC
-        LIMIT 1
-    ");
+    SELECT
+        m.id,
+        gn.name AS generic_name,
+        bn.name AS brand_name,
+        m.strength,
+        m.pack_size_per_strip,
+        c.name AS category_name,
+        df.name AS dosage_form_name
+    FROM medicines m
+    LEFT JOIN generic_names gn
+        ON gn.id = m.generic_id
+    LEFT JOIN brand_names bn
+        ON bn.id = m.brand_id
+    LEFT JOIN categories c
+        ON c.id = m.category_id
+    LEFT JOIN dosage_forms df
+        ON df.id = m.dosage_form_id
+    WHERE
+        bn.name LIKE ?
+        OR gn.name LIKE ?
+        OR m.strength LIKE ?
+    ORDER BY m.id DESC
+    LIMIT 1
+");
 
     if (!$medicineStmt) {
         die("Medicine query preparation failed: " . $conn->error);
@@ -675,20 +679,11 @@ include __DIR__ . "/partials/header.php";
 
         <form method="GET" class="search-form">
 
-            <input
-                type="text"
-                name="search"
-                class="search-input"
+            <input type="text" name="search" class="search-input"
                 placeholder="Search medicine by brand name, generic name or strength..."
-                value="<?= htmlspecialchars($search) ?>"
-                required
-            >
+                value="<?= htmlspecialchars($search) ?>" required>
 
-            <input
-                type="hidden"
-                name="sort"
-                value="<?= htmlspecialchars($sort) ?>"
-            >
+            <input type="hidden" name="sort" value="<?= htmlspecialchars($sort) ?>">
 
             <button type="submit" class="search-btn">
                 <i class="fa-solid fa-magnifying-glass"></i>
@@ -823,43 +818,23 @@ include __DIR__ . "/partials/header.php";
 
                 <form method="GET">
 
-                    <input
-                        type="hidden"
-                        name="search"
-                        value="<?= htmlspecialchars($search) ?>"
-                    >
+                    <input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>">
 
-                    <select
-                        name="sort"
-                        class="sort-select"
-                        onchange="this.form.submit()"
-                    >
+                    <select name="sort" class="sort-select" onchange="this.form.submit()">
 
-                        <option
-                            value="price-asc"
-                            <?= $sort === 'price-asc' ? 'selected' : '' ?>
-                        >
+                        <option value="price-asc" <?= $sort === 'price-asc' ? 'selected' : '' ?>>
                             Price: Low to High
                         </option>
 
-                        <option
-                            value="price-desc"
-                            <?= $sort === 'price-desc' ? 'selected' : '' ?>
-                        >
+                        <option value="price-desc" <?= $sort === 'price-desc' ? 'selected' : '' ?>>
                             Price: High to Low
                         </option>
 
-                        <option
-                            value="expiry-asc"
-                            <?= $sort === 'expiry-asc' ? 'selected' : '' ?>
-                        >
+                        <option value="expiry-asc" <?= $sort === 'expiry-asc' ? 'selected' : '' ?>>
                             Expiry: Soonest
                         </option>
 
-                        <option
-                            value="expiry-desc"
-                            <?= $sort === 'expiry-desc' ? 'selected' : '' ?>
-                        >
+                        <option value="expiry-desc" <?= $sort === 'expiry-desc' ? 'selected' : '' ?>>
                             Expiry: Latest
                         </option>
 
@@ -940,10 +915,7 @@ include __DIR__ . "/partials/header.php";
                                         ) ?>
                                     </div>
 
-                                    <div
-                                        class="<?= $expiryClass ?>"
-                                        style="font-size:12px;margin-top:4px;"
-                                    >
+                                    <div class="<?= $expiryClass ?>" style="font-size:12px;margin-top:4px;">
                                         Exp:
                                         <?= htmlspecialchars(
                                             date(
@@ -994,44 +966,18 @@ include __DIR__ . "/partials/header.php";
 
                                     <?php if ((int) $supplier['quantity'] > 0): ?>
 
-                                        <form
-                                            method="POST"
-                                            action="purchase_cart.php"
-                                            class="quantity-form"
-                                        >
+                                        <form method="POST" action="purchase_cart.php" class="quantity-form">
 
-                                            <input
-                                                type="hidden"
-                                                name="action"
-                                                value="add"
-                                            >
+                                            <input type="hidden" name="action" value="add">
 
-                                            <input
-                                                type="hidden"
-                                                name="supplier_id"
-                                                value="<?= (int) $supplier['supplier_id'] ?>"
-                                            >
+                                            <input type="hidden" name="supplier_id" value="<?= (int) $supplier['supplier_id'] ?>">
 
-                                            <input
-                                                type="hidden"
-                                                name="batch_id"
-                                                value="<?= (int) $supplier['batch_id'] ?>"
-                                            >
+                                            <input type="hidden" name="batch_id" value="<?= (int) $supplier['batch_id'] ?>">
 
-                                            <input
-                                                type="number"
-                                                name="quantity"
-                                                class="quantity-input"
-                                                value="1"
-                                                min="1"
-                                                max="<?= (int) $supplier['quantity'] ?>"
-                                                required
-                                            >
+                                            <input type="number" name="quantity" class="quantity-input" value="1" min="1"
+                                                max="<?= (int) $supplier['quantity'] ?>" required>
 
-                                            <button
-                                                type="submit"
-                                                class="add-cart-btn"
-                                            >
+                                            <button type="submit" class="add-cart-btn">
                                                 <i class="fa-solid fa-cart-plus"></i>
                                                 Add
                                             </button>
@@ -1040,13 +986,11 @@ include __DIR__ . "/partials/header.php";
 
                                     <?php else: ?>
 
-                                        <span
-                                            style="
+                                        <span style="
                                                 color:#dc2626;
                                                 font-size:13px;
                                                 font-weight:600;
-                                            "
-                                        >
+                                            ">
                                             Out of stock
                                         </span>
 

@@ -190,15 +190,15 @@ $role = $user['role_name']; // Admin, Pharmacist, Supplier
 
                 <div class="profile-popup" id="profilePopup">
 
-                    <a href="profile.php">
+                    <a href="profile">
                         <i class="fa-solid fa-user"></i>
                         My Profile
                     </a>
 
-                    <a href="setting.php">
+                    <!-- <a href="setting">
                         <i class="fa-solid fa-gear"></i>
                         Settings
-                    </a>
+                    </a> -->
 
                     <a href="../../auth/logout.php" class="logout">
                         <i class="fa-solid fa-right-from-bracket"></i>

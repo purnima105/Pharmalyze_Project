@@ -35,11 +35,9 @@ $search = trim($_GET['search'] ?? "");
 $sql = "
     SELECT
         m.id,
-        m.generic_name,
-        m.brand_name,
-
+        gn.name AS generic_name,
+        bn.name AS brand_name,
         c.name AS category_name,
-
         b.id AS batch_id,
         b.batch_number,
         b.mfg_date,
@@ -47,15 +45,17 @@ $sql = "
         b.cost_price,
         b.selling_price,
         b.quantity,
-
         m.min_stock_level,
-
         man.name AS manufacturer_name,
-
         m.status AS medicine_status,
         b.status AS batch_status
-
     FROM medicines m
+
+    LEFT JOIN generic_names gn
+        ON m.generic_id = gn.id
+
+    LEFT JOIN brand_names bn
+        ON m.brand_id = bn.id
 
     LEFT JOIN categories c
         ON m.category_id = c.id
@@ -115,11 +115,10 @@ if ($userRole === 'Pharmacist') {
 */
 
 if (!empty($search)) {
-
     $sql .= "
         WHERE
-            m.generic_name LIKE ?
-            OR m.brand_name LIKE ?
+            gn.name LIKE ?
+            OR bn.name LIKE ?
             OR man.name LIKE ?
             OR b.batch_number LIKE ?
     ";
@@ -134,8 +133,8 @@ if (!empty($search)) {
 
 $sql .= "
     ORDER BY
-        m.brand_name ASC,
-        b.expiry_date ASC
+        m.id DESC,
+        b.expiry_date DESC
 ";
 
 
@@ -151,12 +150,7 @@ if (!$stmt) {
     die("Database query preparation failed: " . mysqli_error($conn));
 }
 
-
-/*
-|--------------------------------------------------------------------------
-| Bind Parameters
-|--------------------------------------------------------------------------
-*/
+/*Bind Parameters*/
 
 if (!empty($search)) {
 
@@ -164,7 +158,7 @@ if (!empty($search)) {
 
     mysqli_stmt_bind_param(
         $stmt,
-        "sssss",
+        "issss",
         $userId,
         $searchTerm,
         $searchTerm,
@@ -176,7 +170,7 @@ if (!empty($search)) {
 
     mysqli_stmt_bind_param(
         $stmt,
-        "s",
+        "i",
         $userId
     );
 }
@@ -188,7 +182,7 @@ $result = mysqli_stmt_get_result($stmt);
 ?>
 
 <!-- Inventory CSS -->
-<link rel="stylesheet" href="../../css/inventory.css">
+<link rel="stylesheet" href="../../config/inventory.css">
 
 <div class="container">
 

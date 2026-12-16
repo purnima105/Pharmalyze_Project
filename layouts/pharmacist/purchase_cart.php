@@ -1192,7 +1192,7 @@ include __DIR__ . "/partials/header.php";
 
 .cart-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
+    /* grid-template-columns: minmax(0, 1fr) 320px; */
     gap: 20px;
     align-items: start;
 }
@@ -1337,6 +1337,7 @@ include __DIR__ . "/partials/header.php";
     padding: 20px;
     position: sticky;
     top: 20px;
+    margin-left: 28rem;
 }
 
 .summary-card h2 {

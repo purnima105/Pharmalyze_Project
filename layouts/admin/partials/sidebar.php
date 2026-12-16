@@ -90,7 +90,7 @@
             </a>
 
             <!-- SETTINGS -->
-            <a href="<?= $basePath ?>settings"
+            <!-- <a href="<?= $basePath ?>settings"
                 class="sidebar-link <?= $currentPage == 'settings' ? 'active' : '' ?>">
 
                 <span class="nav-icon">
@@ -99,7 +99,7 @@
 
                 <span class="nav-text">Settings</span>
 
-            </a>
+            </a> -->
 
         </div>
 

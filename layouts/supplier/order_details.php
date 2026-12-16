@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../config/conn.php';
 
 if (!isset($_SESSION['user_id'])) {
 
-    header("Location: ../../login.php");
+    header("Location: ../../sign_in");
 
     exit;
 
@@ -290,245 +290,147 @@ if (!$order) {
 // Assumes supplier_medicine.batch_id references batches.id,
 // and batches.medicine_id references medicines.id.
 $items_stmt = mysqli_prepare(
-
     $conn,
-
     "SELECT
-
         oi.id AS item_id,
-
         oi.quantity,
-
         oi.unit_price,
-
-        m.brand_name AS medicine_name,
-
-        m.generic_name AS generic_name,
-
+        bn.name AS medicine_name,
+        gn.name AS generic_name,
         b.batch_number,
-
         b.expiry_date
-
-     FROM orders_items oi
-
-     INNER JOIN supplier_medicine sm ON sm.sm_id = oi.sm_id
-
-     LEFT JOIN batches b ON b.id = sm.batch_id
-
-     LEFT JOIN medicines m ON m.id = b.medicine_id
-
-     WHERE oi.supplier_order_id = ?
-
-     ORDER BY oi.id ASC"
-
+    FROM orders_items oi
+    INNER JOIN supplier_medicine sm
+        ON sm.sm_id = oi.sm_id
+    LEFT JOIN batches b
+        ON b.id = sm.batch_id
+    LEFT JOIN medicines m
+        ON m.id = b.medicine_id
+    LEFT JOIN brand_names bn
+        ON bn.id = m.brand_id
+    LEFT JOIN generic_names gn
+        ON gn.id = m.generic_id
+    WHERE oi.supplier_order_id = ?
+    ORDER BY oi.id ASC"
 );
 
 mysqli_stmt_bind_param(
-
     $items_stmt,
-
     "i",
-
     $supplier_order_id
-
 );
 
 mysqli_stmt_execute($items_stmt);
-
 $items_result = mysqli_stmt_get_result($items_stmt);
-
 $items = [];
-
 $total_amount = 0;
-
 $total_quantity = 0;
-
 while ($item = mysqli_fetch_assoc($items_result)) {
-
     $item['subtotal'] =
-
         (float) $item['quantity'] * (float) $item['unit_price'];
-
     $total_amount += $item['subtotal'];
-
     $total_quantity += (int) $item['quantity'];
-
     $items[] = $item;
-
 }
 
 $item_count = count($items);
-
 $status = $order['status'];
-
 function e($value): string
-
 {
-
     return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 'UTF-8');
-
 }
 
 function statusClass(string $status): string
-
 {
-
     return match ($status) {
-
         'pending' => 'pending',
-
         'processing' => 'processing',
-
         'delivered' => 'delivered',
-
         'cancelled' => 'cancelled',
-
         default => 'default',
-
     };
-
 }
 
 function statusLabel(string $status): string
-
 {
-
     return ucfirst($status);
-
 }
-
 $title = "Order Details";
-
 include 'partials/header.php';
-
 ?>
 
 <style>
-
     .order-details-page {
-
         margin-left: 245px;
-
         padding: 25px 30px;
-
         background: #f8fafc;
-
         min-height: calc(100vh - 70px);
-
         color: #1e293b;
-
     }
 
     .details-topbar {
-
         display: flex;
-
         justify-content: space-between;
-
         align-items: center;
-
         gap: 16px;
-
         margin-bottom: 24px;
-
         flex-wrap: wrap;
-
     }
 
     .details-topbar h1 {
-
         margin: 0;
-
         font-size: 25px;
-
         font-weight: 700;
-
     }
 
     .details-topbar p {
-
         color: #64748b;
-
         margin: 7px 0 0;
-
         font-size: 14px;
-
     }
 
     .back-link {
-
         display: inline-flex;
-
         align-items: center;
-
         gap: 8px;
-
         text-decoration: none;
-
         color: #475569;
-
         border: 1px solid #dbe2ea;
-
         background: #fff;
-
         border-radius: 8px;
-
         padding: 10px 14px;
-
         font-size: 13px;
-
         font-weight: 600;
-
     }
 
     .back-link:hover {
-
         color: #059669;
-
         border-color: #00b894;
-
     }
 
     .details-grid {
-
         display: grid;
-
         grid-template-columns: minmax(0, 1fr) 310px;
-
         gap: 20px;
-
         align-items: start;
-
     }
 
     .details-card {
-
         background: #fff;
-
         border: 1px solid #e2e8f0;
-
         border-radius: 12px;
-
         margin-bottom: 20px;
-
         overflow: hidden;
-
     }
 
     .card-heading {
-
         padding: 19px 21px;
-
         border-bottom: 1px solid #e2e8f0;
-
     }
 
     .card-heading h2 {
-
         font-size: 16px;
-
         margin: 0;
-
     }
 
     .card-body {

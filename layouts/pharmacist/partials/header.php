@@ -16,4 +16,3 @@
     include 'sidebar.php';
     include 'topbar.php';
     ?>
-    <main style="padding:1.5rem !important;">

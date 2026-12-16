@@ -1,21 +1,21 @@
 <?php
 session_start();
+
+$title = "Verification";
 require_once __DIR__ . '/../../config/conn.php';
 if (!isset($_SESSION['user_id'])) {
-    header("Location: /Pharmalyze/auth/sign_in");
+    header("Location: /Pharmalyze/auth/login.php");
     exit;
 }
-
 $adminId = (int) $_SESSION['user_id'];
 $auth = $conn->prepare("SELECT r.role_name FROM users u JOIN roles r ON u.role_id=r.id WHERE u.id=? AND u.status='active'");
 $auth->bind_param("i", $adminId);
 $auth->execute();
 $admin = $auth->get_result()->fetch_assoc();
 if (!$admin || strtolower($admin['role_name']) !== 'admin') {
-    header("Location: /Pharmalyze/auth/sign_in");
+    header("Location: /Pharmalyze/auth/login.php");
     exit;
 }
-
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
@@ -134,7 +134,6 @@ SELECT * FROM (
 ) AS verification_list
 ORDER BY created_at DESC
 ";
-
 $result = $conn->query($sql);
 $records = [];
 $stats = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0];
@@ -166,7 +165,7 @@ function documentLink($path, $label)
     return '<a href="' . $safe . '" target="_blank" rel="noopener">' . $label . ' <i class="fas fa-external-link-alt"></i></a>';
 }
 ?>
-
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <style>
     * {
         margin: 0;
@@ -590,192 +589,194 @@ function documentLink($path, $label)
         }
     }
 </style>
+</head>
 
-<main class="main-content">
-    <div class="page-header">
-        <h1>Verification Management</h1>
-        <p>Review and verify pharmacy and supplier registration documents.</p>
-    </div>
-    <?php if ($message): ?>
-        <div class="alert <?= e($messageType) ?>"><?= e($message) ?></div>
-    <?php endif; ?>
-    <div class="stats-grid">
-        <div class="stat-card">
-            <div class="stat-icon blue"><i class="fas fa-building"></i></div>
-            <div>
-                <h3><?= $stats['total'] ?></h3>
-                <p>Total Requests</p>
+<body>
+    <?php
+    include 'partials/header.php';
+    ?>
+    <main class="main-content">
+        <div class="page-header">
+            <h1>Verification Management</h1>
+            <p>Review and verify pharmacy and supplier registration documents.</p>
+        </div>
+        <?php if ($message): ?>
+            <div class="alert <?= e($messageType) ?>"><?= e($message) ?></div>
+        <?php endif; ?>
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon blue"><i class="fas fa-building"></i></div>
+                <div>
+                    <h3><?= $stats['total'] ?></h3>
+                    <p>Total Requests</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon orange"><i class="fas fa-clock"></i></div>
+                <div>
+                    <h3><?= $stats['pending'] ?></h3>
+                    <p>Pending</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon green"><i class="fas fa-check-circle"></i></div>
+                <div>
+                    <h3><?= $stats['approved'] ?></h3>
+                    <p>Approved</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon red"><i class="fas fa-times-circle"></i></div>
+                <div>
+                    <h3><?= $stats['rejected'] ?></h3>
+                    <p>Rejected</p>
+                </div>
             </div>
         </div>
-        <div class="stat-card">
-            <div class="stat-icon orange"><i class="fas fa-clock"></i></div>
-            <div>
-                <h3><?= $stats['pending'] ?></h3>
-                <p>Pending</p>
+        <section class="panel">
+            <div class="panel-header">
+                <h2>Verification Requests</h2>
+                <form method="GET" class="filters">
+                    <select name="type" onchange="this.form.submit()">
+                        <option value="">All Business Types</option>
+                        <option value="pharmacy" <?= $typeFilter === 'pharmacy' ? 'selected' : '' ?>>Pharmacies</option>
+                        <option value="supplier" <?= $typeFilter === 'supplier' ? 'selected' : '' ?>>Suppliers</option>
+                    </select>
+                    <select name="status" onchange="this.form.submit()">
+                        <option value="">All Verification Status</option>
+                        <option value="pending" <?= $filter === 'pending' ? 'selected' : '' ?>>Pending</option>
+                        <option value="approved" <?= $filter === 'approved' ? 'selected' : '' ?>>Approved</option>
+                        <option value="rejected" <?= $filter === 'rejected' ? 'selected' : '' ?>>Rejected</option>
+                    </select>
+                </form>
             </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon green"><i class="fas fa-check-circle"></i></div>
-            <div>
-                <h3><?= $stats['approved'] ?></h3>
-                <p>Approved</p>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon red"><i class="fas fa-times-circle"></i></div>
-            <div>
-                <h3><?= $stats['rejected'] ?></h3>
-                <p>Rejected</p>
-            </div>
-        </div>
-    </div>
-    <section class="panel">
-        <div class="panel-header">
-            <h2>Verification Requests</h2>
-            <form method="GET" class="filters">
-                <select name="type" onchange="this.form.submit()">
-                    <option value="">All Business Types</option>
-                    <option value="pharmacy" <?= $typeFilter === 'pharmacy' ? 'selected' : '' ?>>Pharmacies</option>
-                    <option value="supplier" <?= $typeFilter === 'supplier' ? 'selected' : '' ?>>Suppliers</option>
-                </select>
-                <select name="status" onchange="this.form.submit()">
-                    <option value="">All Verification Status</option>
-                    <option value="pending" <?= $filter === 'pending' ? 'selected' : '' ?>>Pending</option>
-                    <option value="approved" <?= $filter === 'approved' ? 'selected' : '' ?>>Approved</option>
-                    <option value="rejected" <?= $filter === 'rejected' ? 'selected' : '' ?>>Rejected</option>
-                </select>
-            </form>
-        </div>
-        <div class="table-wrapper">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Business Name</th>
-                        <th>Type</th>
-                        <th>Contact</th>
-                        <th>Registration Date</th>
-                        <th>Verification</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php
-                    $visible = 0;
-                    foreach ($records as $row):
-                        $currentStatus = $row['verification_status'] ?? 'pending';
-                        if ($filter !== '' && $filter !== $currentStatus)
-                            continue;
-                        if ($typeFilter !== '' && $typeFilter !== $row['business_type'])
-                            continue;
-                        $visible++;
-                        ?>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
                         <tr>
-                            <td>
-                                <div class="business-name"><?= e($row['name']) ?></div>
-                                <div class="business-email"><?= e($row['email']) ?></div>
-                            </td>
-                            <td><span class="type-badge"><?= e($row['business_type']) ?></span></td>
-                            <td><?= e($row['phone']) ?></td>
-                            <td><?= date('d M Y', strtotime($row['created_at'])) ?></td>
-                            <td><span class="status status-<?= e($currentStatus) ?>"><?= e($currentStatus) ?></span>
-                            </td>
-                            <td><button type="button" class="btn-view" onclick="openDetails(this)"
-                                    data-business="<?= e(json_encode($row, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP)) ?>"><i
-                                        class="fas fa-eye"></i> View</button></td>
+                            <th>Business Name</th>
+                            <th>Type</th>
+                            <th>Contact</th>
+                            <th>Registration Date</th>
+                            <th>Verification</th>
+                            <th>Action</th>
                         </tr>
-                    <?php endforeach; ?>
-                    <?php if ($visible === 0): ?>
-                        <tr>
-                            <td colspan="6">
-                                <div class="empty"><i class="fas fa-folder-open"></i>
-                                    <h3>No verification requests</h3>
-                                    <p>No records match the selected filters.</p>
-                                </div>
-                            </td>
-                        </tr>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-    </section>
-</main>
-<div class="modal" id="detailsModal">
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Business Verification Details</h2><button class="close" onclick="closeDetails()">&times;</button>
-        </div>
-        <div class="modal-body">
-            <div class="detail-grid" id="businessDetails"></div>
-            <h3 class="section-title">Uploaded Documents</h3>
-            <div class="documents" id="documentDetails"></div>
-            <div id="decisionArea"></div>
+                    </thead>
+                    <tbody>
+                        <?php
+                        $visible = 0;
+                        foreach ($records as $row):
+                            $currentStatus = $row['verification_status'] ?? 'pending';
+                            if ($filter !== '' && $filter !== $currentStatus)
+                                continue;
+                            if ($typeFilter !== '' && $typeFilter !== $row['business_type'])
+                                continue;
+                            $visible++;
+                            ?>
+                            <tr>
+                                <td>
+                                    <div class="business-name"><?= e($row['name']) ?></div>
+                                    <div class="business-email"><?= e($row['email']) ?></div>
+                                </td>
+                                <td><span class="type-badge"><?= e($row['business_type']) ?></span></td>
+                                <td><?= e($row['phone']) ?></td>
+                                <td><?= date('d M Y', strtotime($row['created_at'])) ?></td>
+                                <td><span class="status status-<?= e($currentStatus) ?>"><?= e($currentStatus) ?></span>
+                                </td>
+                                <td><button type="button" class="btn-view" onclick="openDetails(this)"
+                                        data-business="<?= e(json_encode($row, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP)) ?>"><i
+                                            class="fas fa-eye"></i> View</button></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        <?php if ($visible === 0): ?>
+                            <tr>
+                                <td colspan="6">
+                                    <div class="empty"><i class="fas fa-folder-open"></i>
+                                        <h3>No verification requests</h3>
+                                        <p>No records match the selected filters.</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+    <div class="modal" id="detailsModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Business Verification Details</h2><button class="close" onclick="closeDetails()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="detail-grid" id="businessDetails"></div>
+                <h3 class="section-title">Uploaded Documents</h3>
+                <div class="documents" id="documentDetails"></div>
+                <div id="decisionArea"></div>
+            </div>
         </div>
     </div>
-</div>
-
-<!-- footer link -->
-<?php include 'partials/footer.php'; ?>
-
-
-<script>
-    const csrfToken = <?= json_encode($_SESSION['csrf_token']) ?>;
-    function escapeHtml(value) {
-        return String(value ?? 'Not provided').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]; });
-    }
-    function docLink(path, label) {
-        if (!path) return '<p class="missing">' + escapeHtml(label) + ': Not uploaded</p>';
-        return '<a class="doc-link" href="' + escapeHtml(path) + '" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> View ' + escapeHtml(label) + '</a>';
-    }
-    function openDetails(button) {
-        const b = JSON.parse(button.dataset.business);
-        const fields = [
-            ['Business Name', b.name],
-            ['Business Type', b.business_type],
-            ['Email', b.email],
-            ['Phone', b.phone],
-            ['Registration Number', b.registration_no],
-            ['PAN Number', b.pan_no],
-            ['Province', b.province],
-            ['District', b.district],
-            ['Municipality', b.municipality],
-            ['Ward', b.ward],
-            ['Street', b.street],
-            ['Business Status', b.business_status],
-            ['Verification Status', b.verification_status || 'pending'],
-            ['Registered Date', b.created_at]
-        ];
-        document.getElementById('businessDetails').innerHTML = fields.map(f => '<div class="detail-item"><label>' + escapeHtml(f[0]) + '</label><p>' + escapeHtml(f[1]) + '</p></div>').join('');
-        let docs = docLink(b.registration_certificate_path, 'Registration Certificate') + docLink(b.pan_certificate_path, 'PAN Certificate');
-        if (b.business_type === 'pharmacy') docs += docLink(b.pharmacy_license_path, 'Pharmacy License');
-        document.getElementById('documentDetails').innerHTML = docs;
-        const area = document.getElementById('decisionArea');
-        if (b.verification_status === 'pending' || !b.verification_status) {
-            area.innerHTML = '<form class="decision-form" method="POST" onsubmit="return validateDecision(this)"><input type="hidden" name="csrf_token" value="' + escapeHtml(csrfToken) + '"><input type="hidden" name="verify_business" value="1"><input type="hidden" name="business_type" value="' + escapeHtml(b.business_type) + '"><input type="hidden" name="business_id" value="' + Number(b.business_id) + '"><label>Rejection Reason (required when rejecting)</label><textarea name="rejection_reason" placeholder="Enter reason if rejecting..."></textarea><div class="decision-buttons"><button class="btn-approve" type="submit" name="decision" value="approved"><i class="fas fa-check"></i> Approve</button><button class="btn-reject" type="submit" name="decision" value="rejected"><i class="fas fa-times"></i> Reject</button></div></form>';
-        } else {
-            area.innerHTML = '<div class="decision-form"><p><strong>Review result:</strong> ' + escapeHtml(b.verification_status) + '</p><p>' + escapeHtml(b.rejection_reason || 'No rejection reason.') + '</p></div>';
+    <script>
+        const csrfToken = <?= json_encode($_SESSION['csrf_token']) ?>;
+        function escapeHtml(value) {
+            return String(value ?? 'Not provided').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]; });
         }
-        document.getElementById('detailsModal').classList.add('show');
-    }
-    function validateDecision(form) {
-        const submitter = document.activeElement;
-        if (submitter.value === 'rejected' && !form.rejection_reason.value.trim()) {
-            alert('Please enter a reason for rejection.');
-            return false;
+        function docLink(path, label) {
+            if (!path) return '<p class="missing">' + escapeHtml(label) + ': Not uploaded</p>';
+            return '<a class="doc-link" href="' + escapeHtml(path) + '" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> View ' + escapeHtml(label) + '</a>';
         }
-        if (!confirm('Are you sure you want to ' + submitter.value + ' this request?')) return false;
-        return true;
-    }
-    function closeDetails() {
-        document.getElementById('detailsModal').classList.remove('show');
-    }
-    document.getElementById('detailsModal').addEventListener('click', function (event) {
-        if (event.target === this) closeDetails();
-    });
-    document.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape') closeDetails();
-    });
-</script>
+        function openDetails(button) {
+            const b = JSON.parse(button.dataset.business);
+            const fields = [
+                ['Business Name', b.name],
+                ['Business Type', b.business_type],
+                ['Email', b.email],
+                ['Phone', b.phone],
+                ['Registration Number', b.registration_no],
+                ['PAN Number', b.pan_no],
+                ['Province', b.province],
+                ['District', b.district],
+                ['Municipality', b.municipality],
+                ['Ward', b.ward],
+                ['Street', b.street],
+                ['Business Status', b.business_status],
+                ['Verification Status', b.verification_status || 'pending'],
+                ['Registered Date', b.created_at]
+            ];
+            document.getElementById('businessDetails').innerHTML = fields.map(f => '<div class="detail-item"><label>' + escapeHtml(f[0]) + '</label><p>' + escapeHtml(f[1]) + '</p></div>').join('');
+            let docs = docLink(b.registration_certificate_path, 'Registration Certificate') + docLink(b.pan_certificate_path, 'PAN Certificate');
+            if (b.business_type === 'pharmacy') docs += docLink(b.pharmacy_license_path, 'Pharmacy License');
+            document.getElementById('documentDetails').innerHTML = docs;
+            const area = document.getElementById('decisionArea');
+            if (b.verification_status === 'pending' || !b.verification_status) {
+                area.innerHTML = '<form class="decision-form" method="POST" onsubmit="return validateDecision(this)"><input type="hidden" name="csrf_token" value="' + escapeHtml(csrfToken) + '"><input type="hidden" name="verify_business" value="1"><input type="hidden" name="business_type" value="' + escapeHtml(b.business_type) + '"><input type="hidden" name="business_id" value="' + Number(b.business_id) + '"><label>Rejection Reason (required when rejecting)</label><textarea name="rejection_reason" placeholder="Enter reason if rejecting..."></textarea><div class="decision-buttons"><button class="btn-approve" type="submit" name="decision" value="approved"><i class="fas fa-check"></i> Approve</button><button class="btn-reject" type="submit" name="decision" value="rejected"><i class="fas fa-times"></i> Reject</button></div></form>';
+            } else {
+                area.innerHTML = '<div class="decision-form"><p><strong>Review result:</strong> ' + escapeHtml(b.verification_status) + '</p><p>' + escapeHtml(b.rejection_reason || 'No rejection reason.') + '</p></div>';
+            }
+            document.getElementById('detailsModal').classList.add('show');
+        }
+        function validateDecision(form) {
+            const submitter = document.activeElement;
+            if (submitter.value === 'rejected' && !form.rejection_reason.value.trim()) {
+                alert('Please enter a reason for rejection.');
+                return false;
+            }
+            if (!confirm('Are you sure you want to ' + submitter.value + ' this request?')) return false;
+            return true;
+        }
+        function closeDetails() {
+            document.getElementById('detailsModal').classList.remove('show');
+        }
+        document.getElementById('detailsModal').addEventListener('click', function (event) {
+            if (event.target === this) closeDetails();
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') closeDetails();
+        });
+    </script>
+</body>
 
+</html>
 <?php
 $auth->close();
 ?>

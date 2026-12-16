@@ -24,21 +24,13 @@ $supplier_data = mysqli_fetch_assoc($supplier_result);
 
 $supplier_id = (int) ($supplier_data['id'] ?? 0);
 
-/*
-|--------------------------------------------------------------------------
-| SEARCH / FILTER
-|--------------------------------------------------------------------------
-*/
+/* SEARCH / FILTER*/
 
 $search = trim($_GET['search'] ?? '');
 $status = trim($_GET['status'] ?? '');
 $date_filter = trim($_GET['date'] ?? '');
 
-/*
-|--------------------------------------------------------------------------
-| ALLOWED STATUSES
-|--------------------------------------------------------------------------
-*/
+/* ALLOWED STATUSES*/
 
 $allowed_statuses = [
     'pending',
@@ -51,11 +43,7 @@ if (!in_array($status, $allowed_statuses)) {
     $status = '';
 }
 
-/*
-|--------------------------------------------------------------------------
-| STATUS COUNTS
-|--------------------------------------------------------------------------
-*/
+/* STATUS COUNTS*/
 
 $count_sql = "
     SELECT
@@ -146,10 +134,9 @@ if ($date_filter === 'today') {
 |--------------------------------------------------------------------------
 */
 
-$where_sql = "";
-if (!empty($where)) {
-    $where_sql = "WHERE " . implode(" AND ", $where);
-}
+$where[] = "o.status != 'in_cart'";
+
+$where_sql = "WHERE " . implode(" AND ", $where);
 
 /*
 |--------------------------------------------------------------------------

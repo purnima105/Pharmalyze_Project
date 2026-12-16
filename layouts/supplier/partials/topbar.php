@@ -1,8 +1,5 @@
-<!-- MAIN -->
 <?php
-
 require_once __DIR__ . '/../../../config/conn.php';   // Database connection
-
 
 // Get unread notification count and latest notifications
 $unread_notifications = 0;
@@ -14,7 +11,7 @@ $notification_count_sql = "
     SELECT COUNT(*) AS unread_count
     FROM notifications
     WHERE user_id = ? AND is_read = 0
-";
+"; 
 
 $notification_stmt = mysqli_prepare($conn, $notification_count_sql);
 mysqli_stmt_bind_param(
@@ -107,7 +104,6 @@ $role = $user['role_name']; // Admin, Pharmacist, Supplier
             
 <!-- Notifications -->
 <div class="notification-wrapper">
-
     <button
         type="button"
         class="notification-btn"

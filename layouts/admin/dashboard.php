@@ -27,7 +27,7 @@ $loggedInUser = $authStmt->get_result()->fetch_assoc();
 $authStmt->close();
 
 if (!$loggedInUser || strtolower($loggedInUser['role_name']) !== 'admin') {
-    header("Location: /Pharmalyze/auth/sign_in.php");
+    header("Location: /Pharmalyze/auth/sign_in");
     exit;
 }
 
@@ -90,7 +90,7 @@ $pendingSuppliers = getAdminCount(
 include 'partials/header.php';
 ?>
 
-<link rel="stylesheet" href="../../config/dashboard.css">
+<link rel="stylesheet" href="../../css/dashboard.css">
 <style>
     
 /* ================================

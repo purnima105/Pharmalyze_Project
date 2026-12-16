@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 
@@ -73,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->close();
     }
 
-    header("Location: notifications.php");
+    header("Location: notifications");
     exit;
 }
 
@@ -287,8 +286,7 @@ if ($user_role === 'Admin') {
 <style>
 .notifications-page {
     margin-left: 245px;
-    padding: 24px;
-    padding-top: 0;
+    padding: 20px;
     color: #1f2937;
 }
 
@@ -835,11 +833,8 @@ if ($user_role === 'Admin') {
 
             </div>
 
-        <?php endif; ?>
-
+        <?php include '../pharmacist/partials/footer.php'; endif; ?>
     </div>
 
 </div>
 
-</body>
-</html>

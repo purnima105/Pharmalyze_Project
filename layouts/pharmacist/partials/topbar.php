@@ -1,7 +1,59 @@
 <!-- MAIN -->
 <?php
-// session_start();
+
 require_once __DIR__ . '/../../../config/conn.php';   // Database connection
+
+
+// Get unread notification count and latest notifications
+$unread_notifications = 0;
+$latest_notifications = [];
+
+$notification_user_id = (int) $_SESSION['user_id'];
+
+$notification_count_sql = "
+    SELECT COUNT(*) AS unread_count
+    FROM notifications
+    WHERE user_id = ? AND is_read = 0
+"; 
+
+$notification_stmt = mysqli_prepare($conn, $notification_count_sql);
+mysqli_stmt_bind_param(
+    $notification_stmt,
+    "i",
+    $notification_user_id
+);
+mysqli_stmt_execute($notification_stmt);
+
+$notification_result = mysqli_stmt_get_result($notification_stmt);
+$notification_row = mysqli_fetch_assoc($notification_result);
+
+$unread_notifications = (int) $notification_row['unread_count'];
+
+mysqli_stmt_close($notification_stmt);
+
+
+// Fetch the latest 5 notifications
+$latest_sql = "
+    SELECT id, type, title, message, is_read, created_at
+    FROM notifications
+    WHERE user_id = ?
+    ORDER BY created_at DESC
+    LIMIT 5
+";
+
+$latest_stmt = mysqli_prepare($conn, $latest_sql);
+mysqli_stmt_bind_param($latest_stmt, "i", $notification_user_id);
+mysqli_stmt_execute($latest_stmt);
+
+$latest_result = mysqli_stmt_get_result($latest_stmt);
+
+while ($notification = mysqli_fetch_assoc($latest_result)) {
+    $latest_notifications[] = $notification;
+}
+
+mysqli_stmt_close($latest_stmt);
+
+// user profile
 
 $user_id = $_SESSION['user_id'];
 
@@ -52,35 +104,72 @@ $role = $user['role_name']; // Admin, Pharmacist, Supplier
         <!-- Right Side -->
         <div class="nav-right">
 
-            <!-- Notifications -->
-            <div class="notification-wrapper">
+            
+<!-- Notifications -->
+<div class="notification-wrapper">
+    <button
+        type="button"
+        class="notification-btn"
+        id="notificationBtn"
+        aria-label="Notifications"
+    >
+        <i class="fa-solid fa-bell fa-2xl"></i>
 
-                <button class="notification-btn" id="notificationBtn">
-                    <i class="fa-solid fa-bell fa-2xl"></i>
-                    <span class="badge">3</span>
-                </button>
+        <?php if ($unread_notifications > 0): ?>
+            <span class="badge">
+                <?= $unread_notifications > 99
+                    ? '99+'
+                    : $unread_notifications ?>
+            </span>
+        <?php endif; ?>
+    </button>
 
-                <div class="notification-popup" id="notificationPopup">
+    <div class="notification-popup" id="notificationPopup">
 
-                    <h4>Notifications</h4>
+        <h4>Notifications</h4>
 
-                    <div class="notification-item">
-                        Low stock alert for Paracetamol
-                    </div>
+        <?php if (empty($latest_notifications)): ?>
 
-                    <div class="notification-item">
-                        5 medicines expiring this week
-                    </div>
-
-                    <div class="notification-item">
-                        New supplier order delivered
-                    </div>
-
-                    <a href="../common/notifications">View More</a>
-
-                </div>
-
+            <div class="notification-item">
+                You're all caught up! No notifications yet.
             </div>
+
+        <?php else: ?>
+
+            <?php foreach ($latest_notifications as $notification): ?>
+
+                <a
+                    href="notifications.php"
+                    class="notification-item <?= $notification['is_read'] ? '' : 'unread' ?>"
+                >
+                    <strong>
+                        <?= htmlspecialchars($notification['title']) ?>
+                    </strong>
+
+                    <p>
+                        <?= htmlspecialchars($notification['message']) ?>
+                    </p>
+
+                    <small>
+                        <?= date(
+                            'M d, Y h:i A',
+                            strtotime($notification['created_at'])
+                        ) ?>
+                    </small>
+                </a>
+
+            <?php endforeach; ?>
+
+        <?php endif; ?>
+
+        <a href="../common/notifications" class="view-more">
+            View More
+        </a>
+
+    </div>
+
+</div>
+
 
             <!-- Profile -->
             <div class="profile-wrapper">
@@ -100,7 +189,7 @@ $role = $user['role_name']; // Admin, Pharmacist, Supplier
 
                 <div class="profile-popup" id="profilePopup">
 
-                    <a href="profile">
+                    <a href="profile.php">
                         <i class="fa-solid fa-user"></i>
                         My Profile
                     </a>
