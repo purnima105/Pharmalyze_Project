@@ -145,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (mysqli_stmt_affected_rows($payment_stmt) === 1) {
                 header(
-                    "Location: order_details.php?id=" .
+                    "Location: order_details?id=" .
                     $supplier_order_id . "&payment_updated=1"
                 );
                 exit;
@@ -154,53 +154,317 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = "Payment status could not be updated. Confirm that this COD order is delivered and still unpaid, then refresh the page.";
         }
     } elseif ($action === 'order_status') {
+
         $new_status = $_POST['status'] ?? '';
 
-        if (
-            $current_status === 'delivered' ||
-            $current_status === 'cancelled'
-        ) {
-            $error = "This order can no longer be updated.";
-        } else {
-            $allowed_transitions = [
-                'pending' => ['processing', 'cancelled'],
-                'processing' => ['delivered', 'cancelled'],
-            ];
+        // Define the allowed order status transitions.
+        $allowed_transitions = [
+            'pending' => ['processing', 'cancelled'],
+            'processing' => ['delivered', 'cancelled']
+        ];
 
-            if (
-                !isset($allowed_transitions[$current_status]) ||
-                !in_array($new_status, $allowed_transitions[$current_status], true)
-            ) {
-                $error = "Invalid order status change.";
-            } else {
-                $update_stmt = mysqli_prepare(
+        // Validate the requested status change.
+        if (
+            !isset($allowed_transitions[$current_status]) ||
+            !in_array($new_status, $allowed_transitions[$current_status], true)
+        ) {
+            $error = "Invalid order status change.";
+
+        } elseif ($new_status === 'delivered') {
+
+            // Delivery involves multiple stock updates, so use a transaction.
+            mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+            try {
+
+                $conn->begin_transaction();
+
+                // 1. Lock the order and verify that it is still processing.
+                $lock_stmt = mysqli_prepare(
+                    $conn,
+                    "SELECT so.status, o.p_id
+                 FROM supplier_orders so
+                 INNER JOIN orders o ON o.id = so.order_id
+                 WHERE so.id = ? AND so.supplier_id = ?
+                 FOR UPDATE"
+                );
+
+                mysqli_stmt_bind_param($lock_stmt, "ii", $supplier_order_id, $supplier_id);
+                mysqli_stmt_execute($lock_stmt);
+
+                $locked_order = mysqli_fetch_assoc(
+                    mysqli_stmt_get_result($lock_stmt)
+                );
+
+                if (!$locked_order || $locked_order['status'] !== 'processing') {
+                    throw new Exception("Order is no longer available for delivery.");
+                }
+
+                $pharmacy_id = (int) $locked_order['p_id'];
+
+                // 2. Lock the pharmacy record to prevent simultaneous stock updates.
+                $pharmacy_stmt = mysqli_prepare(
+                    $conn,
+                    "SELECT id FROM pharmacies WHERE id = ? FOR UPDATE"
+                );
+
+                mysqli_stmt_bind_param($pharmacy_stmt, "i", $pharmacy_id);
+                mysqli_stmt_execute($pharmacy_stmt);
+
+                if (!mysqli_fetch_assoc(mysqli_stmt_get_result($pharmacy_stmt))) {
+                    throw new Exception("Pharmacy not found.");
+                }
+
+                // 3. Get all medicines included in this supplier order.
+                $items_stmt = mysqli_prepare(
+                    $conn,
+                    "SELECT oi.quantity, sm.batch_id
+                 FROM orders_items oi
+                 INNER JOIN supplier_medicine sm ON sm.sm_id = oi.sm_id
+                 WHERE oi.supplier_order_id = ?
+                   AND sm.s_id = ?
+                 ORDER BY sm.batch_id, oi.id
+                 FOR UPDATE"
+                );
+
+                mysqli_stmt_bind_param($items_stmt, "ii", $supplier_order_id, $supplier_id);
+                mysqli_stmt_execute($items_stmt);
+
+                $items_result = mysqli_stmt_get_result($items_stmt);
+
+                if (mysqli_num_rows($items_result) === 0) {
+                    throw new Exception("No medicines found in this order.");
+                }
+
+                // 4. Process each medicine in the order.
+                while ($item = mysqli_fetch_assoc($items_result)) {
+
+                    $quantity = (int) $item['quantity'];
+                    $batch_id = (int) $item['batch_id'];
+
+                    if ($quantity <= 0) {
+                        throw new Exception("Invalid medicine quantity.");
+                    }
+
+                    // Lock and get the supplier's batch information.
+                    $batch_stmt = mysqli_prepare(
+                        $conn,
+                        "SELECT *
+                     FROM batches
+                     WHERE id = ?
+                     FOR UPDATE"
+                    );
+
+                    mysqli_stmt_bind_param($batch_stmt, "i", $batch_id);
+                    mysqli_stmt_execute($batch_stmt);
+
+                    $batch = mysqli_fetch_assoc(
+                        mysqli_stmt_get_result($batch_stmt)
+                    );
+
+                    if (!$batch) {
+                        throw new Exception("Supplier batch not found.");
+                    }
+
+                    // Deduct the delivered quantity from supplier stock.
+                    // The quantity condition prevents negative stock.
+                    $deduct_stmt = mysqli_prepare(
+                        $conn,
+                        "UPDATE batches
+                     SET quantity = quantity - ?
+                     WHERE id = ? AND quantity >= ?"
+                    );
+
+                    mysqli_stmt_bind_param(
+                        $deduct_stmt,
+                        "iii",
+                        $quantity,
+                        $batch_id,
+                        $quantity
+                    );
+
+                    mysqli_stmt_execute($deduct_stmt);
+
+                    if (mysqli_stmt_affected_rows($deduct_stmt) !== 1) {
+                        throw new Exception(
+                            "Insufficient supplier stock for batch " . $batch['batch_number']
+                        );
+                    }
+
+                    // 5. Check whether the pharmacy already has the same batch.
+                    $pharmacy_batch_stmt = mysqli_prepare(
+                        $conn,
+                        "SELECT b.id
+                     FROM pharmacies_medicine pm
+                     INNER JOIN batches b ON b.id = pm.batch_id
+                     WHERE pm.p_id = ?
+                       AND b.medicine_id = ?
+                       AND b.batch_number = ?
+                       AND b.mfg_date <=> ?
+                       AND b.expiry_date <=> ?
+                     LIMIT 1
+                     FOR UPDATE"
+                    );
+
+                    mysqli_stmt_bind_param(
+                        $pharmacy_batch_stmt,
+                        "iisss",
+                        $pharmacy_id,
+                        $batch['medicine_id'],
+                        $batch['batch_number'],
+                        $batch['mfg_date'],
+                        $batch['expiry_date']
+                    );
+
+                    mysqli_stmt_execute($pharmacy_batch_stmt);
+
+                    $existing_batch = mysqli_fetch_assoc(
+                        mysqli_stmt_get_result($pharmacy_batch_stmt)
+                    );
+
+                    if ($existing_batch) {
+
+                        // 6. If the batch exists, simply increase its quantity.
+                        $pharmacy_batch_id = (int) $existing_batch['id'];
+
+                        $add_stmt = mysqli_prepare(
+                            $conn,
+                            "UPDATE batches
+                         SET quantity = quantity + ?
+                         WHERE id = ?"
+                        );
+
+                        mysqli_stmt_bind_param(
+                            $add_stmt,
+                            "ii",
+                            $quantity,
+                            $pharmacy_batch_id
+                        );
+
+                        mysqli_stmt_execute($add_stmt);
+
+                    } else {
+
+                        // 7. Otherwise, create a separate batch for the pharmacy.
+                        $insert_stmt = mysqli_prepare(
+                            $conn,
+                            "INSERT INTO batches (
+                            medicine_id,
+                            batch_number,
+                            mfg_date,
+                            expiry_date,
+                            cost_price,
+                            selling_price,
+                            quantity,
+                            status
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                        );
+
+                        mysqli_stmt_bind_param(
+                            $insert_stmt,
+                            "isssssis",
+                            $batch['medicine_id'],
+                            $batch['batch_number'],
+                            $batch['mfg_date'],
+                            $batch['expiry_date'],
+                            $batch['cost_price'],
+                            $batch['selling_price'],
+                            $quantity,
+                            $batch['status']
+                        );
+
+                        mysqli_stmt_execute($insert_stmt);
+
+                        // Get the newly created pharmacy batch ID.
+                        $pharmacy_batch_id = mysqli_insert_id($conn);
+
+                        // Link the new batch with the pharmacy.
+                        $link_stmt = mysqli_prepare(
+                            $conn,
+                            "INSERT INTO pharmacies_medicine (p_id, batch_id)
+                         VALUES (?, ?)"
+                        );
+
+                        mysqli_stmt_bind_param(
+                            $link_stmt,
+                            "ii",
+                            $pharmacy_id,
+                            $pharmacy_batch_id
+                        );
+
+                        mysqli_stmt_execute($link_stmt);
+                    }
+                }
+
+                // 8. Mark the order as delivered after all stock updates succeed.
+                $deliver_stmt = mysqli_prepare(
                     $conn,
                     "UPDATE supplier_orders
-                     SET status = ?
-                     WHERE id = ?
-                       AND supplier_id = ?
-                       AND status = ?"
+                 SET status = 'delivered'
+                 WHERE id = ?
+                   AND supplier_id = ?
+                   AND status = 'processing'"
                 );
 
                 mysqli_stmt_bind_param(
-                    $update_stmt,
-                    "siis",
-                    $new_status,
+                    $deliver_stmt,
+                    "ii",
                     $supplier_order_id,
-                    $supplier_id,
-                    $current_status
+                    $supplier_id
                 );
 
-                mysqli_stmt_execute($update_stmt);
+                mysqli_stmt_execute($deliver_stmt);
 
-                if (mysqli_stmt_affected_rows($update_stmt) === 1) {
-                    header(
-                        "Location: order_details.php?id=" .
-                        $supplier_order_id . "&updated=1"
-                    );
-                    exit;
+                if (mysqli_stmt_affected_rows($deliver_stmt) !== 1) {
+                    throw new Exception("Could not update delivery status.");
                 }
 
+                // 9. Commit all changes together.
+                $conn->commit();
+
+                header("Location: order_details.php?id=" . $supplier_order_id . "&updated=1");
+                exit;
+
+            } catch (Throwable $e) {
+
+                // If anything fails, undo every database change.
+                $conn->rollback();
+
+                error_log("Order delivery error: " . $e->getMessage());
+
+                $error = $e->getMessage();
+            }
+
+        } else {
+
+            // For processing or cancellation, only the order status needs updating.
+            // The WHERE condition prevents overwriting a status changed by another request.
+            $update_stmt = mysqli_prepare(
+                $conn,
+                "UPDATE supplier_orders
+             SET status = ?
+             WHERE id = ?
+               AND supplier_id = ?
+               AND status = ?"
+            );
+
+            mysqli_stmt_bind_param(
+                $update_stmt,
+                "siis",
+                $new_status,
+                $supplier_order_id,
+                $supplier_id,
+                $current_status
+            );
+
+            mysqli_stmt_execute($update_stmt);
+
+            if (mysqli_stmt_affected_rows($update_stmt) === 1) {
+
+                header("Location: order_details.php?id=" . $supplier_order_id . "&updated=1");
+                exit;
+
+            } else {
                 $error = "The order status changed or could not be updated.";
             }
         }
@@ -210,7 +474,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 if (isset($_GET['updated'])) {
-    $success = "Order status updated successfully.";
+    $success = "Order status successfully.";
 } elseif (isset($_GET['payment_updated'])) {
     $success = "Payment status updated successfully.";
 }
@@ -802,7 +1066,6 @@ include 'partials/header.php';
         }
 
     }
-
 </style>
 
 <div class="order-details-page">
@@ -1012,7 +1275,8 @@ include 'partials/header.php';
                             <div class="info-label">Email</div>
                             <div class="info-value">
                                 <?php if (!empty($order['pharmacy_email'])): ?>
-                                    <a href="mailto:<?= e($order['pharmacy_email']) ?>"><?= e($order['pharmacy_email']) ?></a>
+                                    <a
+                                        href="mailto:<?= e($order['pharmacy_email']) ?>"><?= e($order['pharmacy_email']) ?></a>
                                 <?php else: ?>
                                     —
                                 <?php endif; ?>
@@ -1034,7 +1298,9 @@ include 'partials/header.php';
 
                     </div>
 
-                    <p class="helper-text">This information is taken from the pharmacy's current profile. If the pharmacy updates its address, this page will show the updated address for existing orders too.</p>
+                    <p class="helper-text">This information is taken from the pharmacy's current profile. If the
+                        pharmacy updates its address, this page will show the updated address for existing orders too.
+                    </p>
 
                 </div>
 
@@ -1274,13 +1540,16 @@ include 'partials/header.php';
 
                     <?php if (strtolower((string) ($order['payment_method'] ?? '')) === 'cod'): ?>
                         <?php if ($payment_status === 'paid'): ?>
-                            <p class="helper-text">Payment has been marked as received. Contact the administrator if this needs correction.</p>
+                            <p class="helper-text">Payment has been marked as received. Contact the administrator if this needs
+                                correction.</p>
                         <?php elseif ($status === 'delivered' && $payment_status === 'unpaid'): ?>
-                            <form method="POST" action="order_details.php?id=<?= (int) $supplier_order_id ?>" style="margin-top: 20px;">
+                            <form method="POST" action="order_details.php?id=<?= (int) $supplier_order_id ?>"
+                                style="margin-top: 20px;">
                                 <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
                                 <input type="hidden" name="action" value="payment">
                                 <input type="hidden" name="payment_status" value="paid">
-                                <button type="submit" class="update-btn" onclick="return confirm('Confirm that you have delivered this order and received the COD cash payment?');">
+                                <button type="submit" class="update-btn"
+                                    onclick="return confirm('Confirm that you have delivered this order and received the COD cash payment?');">
                                     <i class="fa-solid fa-circle-check"></i>
                                     Mark Payment as Paid
                                 </button>
@@ -1290,12 +1559,14 @@ include 'partials/header.php';
                             </p>
                         <?php else: ?>
                             <p class="helper-text">
-                                COD payment can be marked as paid only after the order is delivered. No payment update is available while the order is pending, processing, or cancelled.
+                                COD payment can be marked as paid only after the order is delivered. No payment update is
+                                available while the order is pending, processing, or cancelled.
                             </p>
                         <?php endif; ?>
                     <?php else: ?>
                         <p class="helper-text">
-                            Online payment status is controlled by verified payment confirmation and cannot be changed manually by the supplier.
+                            Online payment status is controlled by verified payment confirmation and cannot be changed
+                            manually by the supplier.
                         </p>
                     <?php endif; ?>
                 </div>
@@ -1328,7 +1599,7 @@ include 'partials/header.php';
                     <?php if (!empty($options)): ?>
 
                         <form method="POST" action="order_details.php?id=<?= (int) $supplier_order_id ?>">
-                                <input type="hidden" name="action" value="order_status">
+                            <input type="hidden" name="action" value="order_status">
 
                             <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
 
@@ -1393,4 +1664,3 @@ include 'partials/header.php';
 </div>
 
 <?php include 'partials/footer.php'; ?>
-

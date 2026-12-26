@@ -8,21 +8,17 @@ if (session_status() === PHP_SESSION_NONE) {
 
 require_once __DIR__ . "/../../config/conn.php";
 
-/* =========================================================
-   LOGIN CHECK
-========================================================= */
+/* LOGIN CHECK */
 
 if (!isset($_SESSION['user_id'])) {
-    header("Location: ../../login.php");
+    header("Location: ../../sign_in");
     exit;
 }
 
 $user_id = (int) $_SESSION['user_id'];
 
 
-/* =========================================================
-   GET USER + ROLE
-========================================================= */
+/* GET USER + ROLE */
 
 $userStmt = $conn->prepare("
     SELECT
@@ -331,48 +327,58 @@ if (
        VERIFY SUPPLIER + BATCH
     ===================================================== */
 
-    $itemStmt = $conn->prepare("
-        SELECT
-            sm.sm_id,
-            sm.s_id AS supplier_id,
-            sm.batch_id,
+    
+$itemStmt = $conn->prepare("
+    SELECT
+        sm.sm_id,
+        sm.s_id AS supplier_id,
+        sm.batch_id,
 
-            sc.name AS supplier_name,
-            sc.status AS supplier_status,
+        sc.name AS supplier_name,
+        sc.status AS supplier_status,
 
-            b.batch_number,
-            b.mfg_date,
-            b.expiry_date,
-            b.cost_price,
-            b.selling_price,
-            b.quantity AS available_quantity,
+        b.batch_number,
+        b.mfg_date,
+        b.expiry_date,
+        b.cost_price,
+        b.selling_price,
+        b.quantity AS available_quantity,
 
-            m.id AS medicine_id,
-            m.generic_name,
-            m.brand_name,
-            m.strength,
-            m.pack_size_per_strip,
-            m.status AS medicine_status
+        m.id AS medicine_id,
+        gn.name AS generic_name,
+        bn.name AS brand_name,
+        m.strength,
+        m.pack_size_per_strip,
+        m.status AS medicine_status
 
-        FROM supplier_medicine sm
+    FROM supplier_medicine sm
 
-        INNER JOIN supply_companies sc
-            ON sc.id = sm.s_id
+    INNER JOIN supply_companies sc
+        ON sc.id = sm.s_id
 
-        INNER JOIN batches b
-            ON b.id = sm.batch_id
+    INNER JOIN batches b
+        ON b.id = sm.batch_id
 
-        INNER JOIN medicines m
-            ON m.id = b.medicine_id
+    INNER JOIN medicines m
+        ON m.id = b.medicine_id
 
-        WHERE sm.s_id = ?
-          AND sm.batch_id = ?
-          AND sc.status = 'active'
-          AND b.status = 'active'
-          AND m.status = 'active'
+    INNER JOIN generic_names gn
+        ON gn.id = m.generic_id
 
-        LIMIT 1
-    ");
+    INNER JOIN brand_names bn
+        ON bn.id = m.brand_id
+
+    WHERE sm.s_id = ?
+      AND sm.batch_id = ?
+      AND sc.status = 'active'
+      AND b.status = 'active'
+      AND m.status = 'active'
+      AND gn.status = 'active'
+      AND bn.status = 'active'
+
+    LIMIT 1
+");
+
 
     if (!$itemStmt) {
         die(
@@ -988,54 +994,60 @@ $cartItems = [];
 if ($order_id > 0) {
 
     $cartStmt = $conn->prepare("
-        SELECT
-            oi.id AS item_id,
-            oi.quantity,
-            oi.unit_price,
+    SELECT
+        oi.id AS item_id,
+        oi.quantity,
+        oi.unit_price,
 
-            so.id AS supplier_order_id,
-            so.supplier_id,
+        so.id AS supplier_order_id,
+        so.supplier_id,
 
-            sm.sm_id,
-            sm.batch_id,
+        sm.sm_id,
+        sm.batch_id,
 
-            sc.name AS supplier_name,
+        sc.name AS supplier_name,
 
-            b.batch_number,
-            b.mfg_date,
-            b.expiry_date,
-            b.cost_price,
-            b.selling_price,
-            b.quantity AS available_quantity,
+        b.batch_number,
+        b.mfg_date,
+        b.expiry_date,
+        b.cost_price,
+        b.selling_price,
+        b.quantity AS available_quantity,
 
-            m.id AS medicine_id,
-            m.generic_name,
-            m.brand_name,
-            m.strength,
-            m.pack_size_per_strip
+        m.id AS medicine_id,
+        gn.name AS generic_name,
+        bn.name AS brand_name,
+        m.strength,
+        m.pack_size_per_strip
 
-        FROM orders_items oi
+    FROM orders_items oi
 
-        INNER JOIN supplier_orders so
-            ON so.id = oi.supplier_order_id
+    INNER JOIN supplier_orders so
+        ON so.id = oi.supplier_order_id
 
-        INNER JOIN supplier_medicine sm
-            ON sm.sm_id = oi.sm_id
+    INNER JOIN supplier_medicine sm
+        ON sm.sm_id = oi.sm_id
 
-        INNER JOIN supply_companies sc
-            ON sc.id = sm.s_id
+    INNER JOIN supply_companies sc
+        ON sc.id = sm.s_id
 
-        INNER JOIN batches b
-            ON b.id = sm.batch_id
+    INNER JOIN batches b
+        ON b.id = sm.batch_id
 
-        INNER JOIN medicines m
-            ON m.id = b.medicine_id
+    INNER JOIN medicines m
+        ON m.id = b.medicine_id
 
-        WHERE so.order_id = ?
-          AND so.status = 'in_cart'
+    INNER JOIN generic_names gn
+        ON gn.id = m.generic_id
 
-        ORDER BY oi.id DESC
-    ");
+    INNER JOIN brand_names bn
+        ON bn.id = m.brand_id
+
+    WHERE so.order_id = ?
+      AND so.status = 'in_cart'
+
+    ORDER BY oi.id DESC
+");
 
     if (!$cartStmt) {
         die(

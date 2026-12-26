@@ -11,6 +11,7 @@ body {
 
 .main-dashboard {
     margin-left: 245px;
+    padding: 20px;
 }
 
 .main-dashboard > h2 {

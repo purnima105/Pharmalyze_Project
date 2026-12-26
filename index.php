@@ -204,7 +204,7 @@
 
       <div class="footer-contact" id="contact">
         <h3>Contact Us</h3>
-        <p>Email: info@pharmalyze.com</p>
+        <p>Email: pharmalyze@gmail.com</p>
         <p>Phone: +977-98XXXXXXX</p>
         <p>Location: Biratnagar, Nepal</p>
       </div>

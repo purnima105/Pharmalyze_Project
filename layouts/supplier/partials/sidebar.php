@@ -41,7 +41,7 @@
                 <span class="nav-text">Inventory</span>
             </a>
 
-            <a href="<?= $basePath ?>order.php"
+            <a href="<?= $basePath ?>order"
                 class="sidebar-link <?= $currentPage == 'orders' ? 'active' : '' ?>">
                 <span class="nav-icon">
                     <i class="fa-solid fa-cart-shopping"></i>
@@ -49,7 +49,7 @@
                 <span class="nav-text">Orders</span>
             </a>
 
-            <a href="<?= $basePath ?>reports.php"
+            <a href="<?= $basePath ?>reports"
                 class="sidebar-link <?= $currentPage == 'reports' ? 'active' : '' ?>">
                 <span class="nav-icon">
                     <i class="fa-solid fa-chart-column"></i>
@@ -57,7 +57,7 @@
                 <span class="nav-text">Reports</span>
             </a>
 
-            <a href="<?= $basePath ?>setting.php"
+            <a href="<?= $basePath ?>setting"
                 class="sidebar-link <?= $currentPage == 'settings' ? 'active' : '' ?>">
                 <span class="nav-icon">
                     <i class="fa-solid fa-gear"></i>
@@ -74,7 +74,7 @@
 
             <p class="sidebar-label">ACCOUNT</p>
 
-            <a href="<?= $basePath ?>profile.php"
+            <a href="<?= $basePath ?>profile"
                 class="sidebar-link profile-link <?= $currentPage == 'profile' ? 'active' : '' ?>">
                 <span class="nav-icon">
                     <i class="fa-solid fa-user"></i>

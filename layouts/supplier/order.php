@@ -5,11 +5,20 @@ $title = "Orders";
 include 'partials/header.php';
 
 require_once __DIR__ . '/../../config/conn.php';
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$user_id = $_SESSION['user_id'] ?? 0;
+$user_id = (int) ($_SESSION['user_id'] ?? 0);
+
+if ($user_id <= 0) {
+    die("Unauthorized access.");
+}
+
+/* 
+   GET LOGGED-IN SUPPLIER ID
+ */
 
 $supplier_stmt = mysqli_prepare(
     $conn,
@@ -24,13 +33,16 @@ $supplier_data = mysqli_fetch_assoc($supplier_result);
 
 $supplier_id = (int) ($supplier_data['id'] ?? 0);
 
-/* SEARCH / FILTER*/
+if ($supplier_id <= 0) {
+    echo '..........Supplier account not found.';
+    die("Supplier account not found.");
+}
+
+//    SEARCH / FILTER
 
 $search = trim($_GET['search'] ?? '');
 $status = trim($_GET['status'] ?? '');
 $date_filter = trim($_GET['date'] ?? '');
-
-/* ALLOWED STATUSES*/
 
 $allowed_statuses = [
     'pending',
@@ -39,46 +51,68 @@ $allowed_statuses = [
     'cancelled'
 ];
 
-if (!in_array($status, $allowed_statuses)) {
+if (!in_array($status, $allowed_statuses, true)) {
     $status = '';
 }
 
-/* STATUS COUNTS*/
+/* =========================================================
+   STATUS COUNTS - CURRENT SUPPLIER ONLY
+========================================================= */
 
 $count_sql = "
     SELECT
         COUNT(*) AS total_orders,
-        COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_orders,
-        COALESCE(SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END), 0) AS processing_orders,
-        COALESCE(SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered_orders,
-        COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_orders
+
+        COALESCE(SUM(CASE
+            WHEN status = 'pending' THEN 1 ELSE 0
+        END), 0) AS pending_orders,
+
+        COALESCE(SUM(CASE
+            WHEN status = 'processing' THEN 1 ELSE 0
+        END), 0) AS processing_orders,
+
+        COALESCE(SUM(CASE
+            WHEN status = 'delivered' THEN 1 ELSE 0
+        END), 0) AS delivered_orders,
+
+        COALESCE(SUM(CASE
+            WHEN status = 'cancelled' THEN 1 ELSE 0
+        END), 0) AS cancelled_orders
+
     FROM supplier_orders
     WHERE supplier_id = ?
 ";
 
 $count_stmt = mysqli_prepare($conn, $count_sql);
-mysqli_stmt_bind_param($count_stmt, "i", $supplier_id);
+
+mysqli_stmt_bind_param(
+    $count_stmt,
+    "i",
+    $supplier_id
+);
+
 mysqli_stmt_execute($count_stmt);
 
 $count_result = mysqli_stmt_get_result($count_stmt);
-
 $count_data = mysqli_fetch_assoc($count_result);
 
-/*
-|--------------------------------------------------------------------------
-| BUILD ORDER QUERY
-|--------------------------------------------------------------------------
-*/
+/* 
+   BUILD ORDER QUERY
+ */
 
 $where = [];
 $params = [];
 $types = "";
 
-/*
-|--------------------------------------------------------------------------
-| SEARCH
-|--------------------------------------------------------------------------
-*/
+/* IMPORTANT: FILTER BY LOGGED-IN SUPPLIER */
+
+$where[] = "so.supplier_id = ?";
+$params[] = $supplier_id;
+$types .= "i";
+
+/* 
+   SEARCH
+ */
 
 if ($search !== '') {
 
@@ -97,23 +131,22 @@ if ($search !== '') {
     $types .= "ss";
 }
 
-/*
-|--------------------------------------------------------------------------
-| STATUS FILTER
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   STATUS FILTER
+========================================================= */
 
 if ($status !== '') {
+
     $where[] = "LOWER(so.status) = ?";
+
     $params[] = strtolower($status);
+
     $types .= "s";
 }
 
-/*
-|--------------------------------------------------------------------------
-| DATE FILTER
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   DATE FILTER
+========================================================= */
 
 if ($date_filter === 'today') {
 
@@ -128,66 +161,65 @@ if ($date_filter === 'today') {
     $where[] = "o.created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)";
 }
 
-/*
-|--------------------------------------------------------------------------
-| WHERE CLAUSE
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   EXCLUDE CART ORDERS
+========================================================= */
 
 $where[] = "o.status != 'in_cart'";
 
 $where_sql = "WHERE " . implode(" AND ", $where);
 
-/*
-|--------------------------------------------------------------------------
-| PAGINATION
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   PAGINATION
+========================================================= */
 
 $limit = 10;
+
 $page = isset($_GET['page']) ? (int) $_GET['page'] : 1;
+
 if ($page < 1) {
     $page = 1;
 }
 
-/*
-|--------------------------------------------------------------------------
-| COUNT FILTERED ORDERS
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   COUNT FILTERED ORDERS - CURRENT SUPPLIER ONLY
+========================================================= */
 
 $count_filtered_sql = "
     SELECT COUNT(DISTINCT so.id) AS total
+
     FROM supplier_orders so
+
     INNER JOIN orders o
         ON o.id = so.order_id
-    INNER JOIN users u
-        ON u.id = o.p_id
+
     LEFT JOIN pharmacies p
-        ON p.user_id = u.id
+        ON p.id = o.p_id
+
     $where_sql
 ";
 
 $count_stmt = mysqli_prepare($conn, $count_filtered_sql);
 
-if ($count_stmt && !empty($params)) {
-    mysqli_stmt_bind_param($count_stmt, $types, ...$params);
+if (!$count_stmt) {
+    die("Order count query failed: " . mysqli_error($conn));
 }
 
-if ($count_stmt) {
-    mysqli_stmt_execute($count_stmt);
+mysqli_stmt_bind_param(
+    $count_stmt,
+    $types,
+    ...$params
+);
 
-    $count_result = mysqli_stmt_get_result($count_stmt);
+mysqli_stmt_execute($count_stmt);
 
-    $filtered_data = mysqli_fetch_assoc($count_result);
+$count_result = mysqli_stmt_get_result($count_stmt);
 
-    $total_orders = (int) ($filtered_data['total'] ?? 0);
+$filtered_data = mysqli_fetch_assoc($count_result);
 
-} else {
-    $total_orders = 0;
-}
+$total_orders = (int) ($filtered_data['total'] ?? 0);
 
-$total_pages = max(1, ceil($total_orders / $limit));
+$total_pages = max(1, (int) ceil($total_orders / $limit));
 
 if ($page > $total_pages) {
     $page = $total_pages;
@@ -195,11 +227,9 @@ if ($page > $total_pages) {
 
 $offset = ($page - 1) * $limit;
 
-/*
-|--------------------------------------------------------------------------
-| ORDER LIST
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   ORDER LIST - CURRENT SUPPLIER ONLY
+========================================================= */
 
 $sql = "
     SELECT
@@ -217,10 +247,8 @@ $sql = "
     FROM supplier_orders so
     INNER JOIN orders o
         ON o.id = so.order_id
-    INNER JOIN users u
-        ON u.id = o.p_id
     LEFT JOIN pharmacies p
-        ON p.user_id = u.id
+        ON p.id = o.p_id
     LEFT JOIN orders_items oi
         ON oi.supplier_order_id = so.id
     $where_sql
@@ -236,62 +264,42 @@ $sql = "
         so.id DESC
     LIMIT ? OFFSET ?
 ";
-/*
-|--------------------------------------------------------------------------
-| PREPARE
-|--------------------------------------------------------------------------
-*/
 
 $stmt = mysqli_prepare($conn, $sql);
-
 if (!$stmt) {
     die("Order query failed: " . mysqli_error($conn));
 }
 
-/*
-|--------------------------------------------------------------------------
-| BIND PARAMETERS
-|--------------------------------------------------------------------------
-*/
+/* 
+   BIND PARAMETERS
+ */
 
 $final_types = $types . "ii";
-
 $final_params = $params;
 $final_params[] = $limit;
 $final_params[] = $offset;
-
 mysqli_stmt_bind_param(
     $stmt,
     $final_types,
     ...$final_params
 );
-
 mysqli_stmt_execute($stmt);
-
 $result = mysqli_stmt_get_result($stmt);
-
-/*
-|--------------------------------------------------------------------------
-| HELPER FUNCTIONS
-|--------------------------------------------------------------------------
-*/
+/* 
+   HELPER FUNCTIONS
+ */
 
 function statusClass($status)
 {
     switch (strtolower($status)) {
-
         case 'pending':
             return 'status-pending';
-
         case 'processing':
             return 'status-processing';
-
         case 'delivered':
             return 'status-delivered';
-
         case 'cancelled':
             return 'status-cancelled';
-
         default:
             return 'status-default';
     }
@@ -302,39 +310,26 @@ function statusLabel($status)
     return ucfirst(strtolower($status));
 }
 
-/*
-|--------------------------------------------------------------------------
-| PAGINATION URL
-|--------------------------------------------------------------------------
-*/
+/* 
+   PAGINATION URL
+ */
 
 function pageUrl($page)
 {
     $query = $_GET;
-
     $query['page'] = $page;
-
     return '?' . http_build_query($query);
 }
-
 ?>
 
-<style>
-    /* =========================================================
-   ORDERS PAGE
-========================================================= */
 
+<style>
     .orders-page {
         padding: 25px 30px;
-        padding-top: 0px;
         margin-left: 245px;
         background: #f8fafc;
         min-height: calc(100vh - 70px);
     }
-
-    /* =========================================================
-   HEADER
-========================================================= */
 
     .orders-header {
         display: flex;
@@ -356,9 +351,9 @@ function pageUrl($page)
         font-size: 14px;
     }
 
-    /* =========================================================
+    /* 
    STATUS CARDS
-========================================================= */
+ */
 
     .order-status-cards {
         display: grid;
@@ -840,204 +835,128 @@ function pageUrl($page)
 
 
 <div class="orders-page">
-
-    <!-- =====================================================
+    <!-- 
          PAGE HEADER
-    ====================================================== -->
+     -->
 
     <div class="orders-header">
-
         <div>
             <h1>Orders</h1>
-
             <p>
                 Manage and track pharmacy orders
             </p>
         </div>
-
     </div>
 
-
-    <!-- =====================================================
+    <!-- 
          STATUS CARDS
-    ====================================================== -->
+     -->
 
     <div class="order-status-cards">
-
-        <!-- PENDING -->
-
         <a href="?status=pending" class="status-card <?= $status === 'pending' ? 'active' : '' ?>">
-
             <div class="status-card-left">
-
                 <span class="status-card-title">
                     Pending
                 </span>
-
                 <span class="status-card-number">
                     <?= (int) $count_data['pending_orders'] ?>
                 </span>
-
             </div>
-
             <div class="status-card-icon pending-icon">
-
                 <i class="fa-solid fa-clock"></i>
-
             </div>
-
         </a>
 
-
-        <!-- PROCESSING -->
-
         <a href="?status=processing" class="status-card <?= $status === 'processing' ? 'active' : '' ?>">
-
             <div class="status-card-left">
-
                 <span class="status-card-title">
                     Processing
                 </span>
-
                 <span class="status-card-number">
                     <?= (int) $count_data['processing_orders'] ?>
                 </span>
-
             </div>
-
             <div class="status-card-icon processing-icon">
-
                 <i class="fa-solid fa-spinner"></i>
-
             </div>
-
         </a>
 
-
-        <!-- DELIVERED -->
-
         <a href="?status=delivered" class="status-card <?= $status === 'delivered' ? 'active' : '' ?>">
-
             <div class="status-card-left">
-
                 <span class="status-card-title">
                     Delivered
                 </span>
-
                 <span class="status-card-number">
                     <?= (int) $count_data['delivered_orders'] ?>
                 </span>
-
             </div>
-
             <div class="status-card-icon delivered-icon">
-
                 <i class="fa-solid fa-circle-check"></i>
-
             </div>
-
         </a>
 
-
-        <!-- CANCELLED -->
-
         <a href="?status=cancelled" class="status-card <?= $status === 'cancelled' ? 'active' : '' ?>">
-
             <div class="status-card-left">
-
                 <span class="status-card-title">
                     Cancelled
                 </span>
-
                 <span class="status-card-number">
                     <?= (int) $count_data['cancelled_orders'] ?>
                 </span>
-
             </div>
-
             <div class="status-card-icon cancelled-icon">
-
                 <i class="fa-solid fa-circle-xmark"></i>
-
             </div>
-
         </a>
-
     </div>
 
-
-    <!-- =====================================================
-         SEARCH + FILTER
-    ====================================================== -->
-
     <form method="GET" class="orders-toolbar">
-
         <div class="search-box">
-
             <i class="fa-solid fa-magnifying-glass"></i>
-
             <input type="text" name="search" placeholder="Search by order ID or pharmacy..."
                 value="<?= htmlspecialchars($search) ?>">
-
         </div>
 
-
         <select name="status" class="filter-select">
-
             <option value="">
                 All Status
             </option>
-
             <option value="pending" <?= $status === 'pending' ? 'selected' : '' ?>>
                 Pending
             </option>
-
             <option value="processing" <?= $status === 'processing' ? 'selected' : '' ?>>
                 Processing
             </option>
-
             <option value="delivered" <?= $status === 'delivered' ? 'selected' : '' ?>>
                 Delivered
             </option>
-
             <option value="cancelled" <?= $status === 'cancelled' ? 'selected' : '' ?>>
                 Cancelled
             </option>
-
         </select>
 
-
         <select name="date" class="filter-select">
-
             <option value="">
                 All Dates
             </option>
-
             <option value="today" <?= $date_filter === 'today' ? 'selected' : '' ?>>
                 Today
             </option>
-
             <option value="week" <?= $date_filter === 'week' ? 'selected' : '' ?>>
                 Last 7 Days
             </option>
-
             <option value="month" <?= $date_filter === 'month' ? 'selected' : '' ?>>
                 Last 30 Days
             </option>
-
         </select>
-
 
         <button type="submit" class="filter-btn">
             <i class="fa-solid fa-filter"></i>
             Filter
         </button>
-
-
         <a href="order" class="clear-btn">
             Clear
         </a>
-
     </form>
 
 

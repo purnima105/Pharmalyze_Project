@@ -1002,11 +1002,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <!-- Pack Size -->
             <div class="input-group">
                 <label>
-                    Pack Size Per Strip<span class="required-star">*</span>
+                    Pack Size Per Strip
                 </label>
 
                 <input type="number" name="pack_size_per_strip" min="1" value="<?= old('pack_size_per_strip') ?>"
-                    placeholder="e.g. 10" required>
+                    placeholder="e.g. 10" >
             </div>
 
             <!-- Quantity -->

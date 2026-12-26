@@ -6,6 +6,7 @@ if (!isset($_SESSION['user_id'])) {
     header("Location: /Pharmalyze/auth/sign_in.php");
     exit;
 }
+$title='Pharmacies ';
 $adminId = (int) $_SESSION['user_id'];
 $authStmt = $conn->prepare("SELECT r.role_name FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ? AND u.status = 'active'");
 $authStmt->bind_param("i", $adminId);
@@ -115,27 +116,27 @@ include 'partials/header.php';
 
     .stat-card {
         background: #fff;
-        padding: 20px;
-        border-radius: 12px;
         border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 14px;
         display: flex;
         align-items: center;
         gap: 14px
     }
 
     .stat-icon {
-        width: 45px;
-        height: 45px;
+        width: 44px;
+        height: 44px;
         border-radius: 10px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 19px
+        font-size: 19px;
     }
 
     .stat-card h3 {
         font-size: 22px;
-        margin-bottom: 4px
+        margin-bottom: 4px;
     }
 
     .stat-card p {
@@ -599,16 +600,52 @@ include 'partials/header.php';
                             <tr>
                                 <td>
                                     <div class="pharmacy-info">
-                                        <?php if (!empty($row['logo'])): ?>
-                                            <img src="<?= e($row['logo']) ?>" class="pharmacy-logo" alt="Pharmacy logo">
-                                        <?php else: ?>
-                                            <div class="pharmacy-avatar"><?= e(strtoupper(substr($row['name'], 0, 1))) ?></div>
-                                        <?php endif; ?>
-                                        <div>
-                                            <div class="pharmacy-name"><?= e($row['name']) ?></div>
-                                            <div class="pharmacy-email"><?= e($row['email']) ?></div>
-                                        </div>
-                                    </div>
+
+    <?php
+    $logo = trim($row['logo'] ?? '');
+
+    // Normalize logo path
+    $logo = str_replace('\\', '/', $logo);
+
+    if (!empty($logo)) {
+
+        // Keep absolute URLs and existing project paths
+        if (preg_match('/^https?:\/\//i', $logo) || str_starts_with($logo, '/')) {
+            $logoUrl = $logo;
+        } else {
+            $logoUrl = '/Pharmalyze/' . ltrim($logo, '/');
+        }
+    }
+    ?>
+
+    <?php if (!empty($logo)): ?>
+
+        <img
+            src="<?= e($logoUrl) ?>"
+            class="pharmacy-logo"
+            alt="<?= e($row['name']) ?>"
+            onerror="this.style.display='none';
+                     this.nextElementSibling.style.display='flex';"
+        >
+
+        <div class="pharmacy-avatar" style="display:none;">
+            <?= e(strtoupper(substr($row['name'], 0, 1))) ?>
+        </div>
+
+    <?php else: ?>
+
+        <div class="pharmacy-avatar">
+            <?= e(strtoupper(substr($row['name'], 0, 1))) ?>
+        </div>
+
+    <?php endif; ?>
+
+    <div>
+        <div class="pharmacy-name"><?= e($row['name']) ?></div>
+        <div class="pharmacy-email"><?= e($row['email']) ?></div>
+    </div>
+
+</div>
                                 </td>
                                 <td><?= e($row['phone']) ?></td>
                                 <td><?= e($row['registration_no']) ?></td>
@@ -731,9 +768,8 @@ include 'partials/header.php';
 </script>
 
 <!-- footer link -->
- <?php include 'partials/footer.php'; ?>
+<?php include 'partials/footer.php'; ?>
 
 <?php
-$stmt->close();
 $authStmt->close();
 ?>

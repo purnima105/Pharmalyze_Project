@@ -7,14 +7,14 @@ if (session_status() === PHP_SESSION_NONE) {
 $title = "Admin Dashboard";
 
 require_once __DIR__ . '/../../config/conn.php';
-
 $basePath = '/Pharmalyze/layouts/admin/';
 
 // Admin authentication
 if (!isset($_SESSION['user_id'])) {
-    header("Location: /Pharmalyze/auth/login.php");
+    header("Location: /Pharmalyze/auth/sign_in");
     exit;
 }
+$title='Suppliers ';
 
 $adminId = (int) $_SESSION['user_id'];
 
@@ -177,17 +177,6 @@ include 'partials/header.php';
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'Inter', Arial, sans-serif;
-            background: #f8fafc;
-            color: #1e293b;
-        }
 
         .main-content {
             margin-left: 245px;
@@ -224,7 +213,7 @@ include 'partials/header.php';
 
         .stat-card {
             background: #fff;
-            padding: 20px;
+            padding: 14px;
             border-radius: 12px;
             border: 1px solid #e2e8f0;
             display: flex;
@@ -1007,7 +996,7 @@ document.addEventListener('keydown', function(event) {
 
 
 <?php
-$stmt->close();
+
 $authStmt->close();
 ?>
 

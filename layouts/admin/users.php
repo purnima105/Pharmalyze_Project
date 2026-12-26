@@ -341,32 +341,31 @@ unset($_SESSION['success'], $_SESSION['error']);
 
     .user-stat-card {
         background: #fff;
-        border: 1px solid #edf0f2;
-        border-radius: 10px;
-        padding: 20px;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 16px;
+        display: flex;
+        align-items: center;
+        gap: 14px
     }
 
     .user-stat-card .stat-label {
-        color: #7b8794;
-        font-size: 13px;
-        margin-bottom: 10px;
+        font-size: 12px;
     }
 
     .user-stat-card h3 {
-        font-size: 25px;
-        font-weight: 700;
-        margin: 0;
+        font-size: 22px;
+        margin-bottom: 4px;
     }
 
     .user-stat-card .stat-icon {
-        width: 38px;
-        height: 38px;
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
         display: flex;
         align-items: center;
         justify-content: center;
-        border-radius: 9px;
-        margin-bottom: 13px;
-        font-size: 17px;
+        font-size: 19px;
     }
 
     .stat-blue {
@@ -703,37 +702,44 @@ unset($_SESSION['success'], $_SESSION['error']);
 
         <!-- SUMMARY CARDS -->
         <div class="user-stats">
-
             <div class="user-stat-card">
                 <div class="stat-icon stat-blue">
                     <i class="fas fa-users"></i>
                 </div>
-                <div class="stat-label">Total Users</div>
+                <div class="stat-label">
                 <h3><?= number_format($summary['total_users'] ?? 0) ?></h3>
+                <p>Total Users</p>
+                </div>
             </div>
 
             <div class="user-stat-card">
                 <div class="stat-icon stat-green">
                     <i class="fas fa-user-check"></i>
                 </div>
-                <div class="stat-label">Active Users</div>
+                <div class="stat-label">
                 <h3><?= number_format($summary['active_users'] ?? 0) ?></h3>
+                <p>Active Users</p>
+                </div>
             </div>
 
             <div class="user-stat-card">
                 <div class="stat-icon stat-orange">
                     <i class="fas fa-user-times"></i>
                 </div>
-                <div class="stat-label">Inactive Users</div>
+                <div class="stat-label">
                 <h3><?= number_format($summary['inactive_users'] ?? 0) ?></h3>
+                <p>Inactive Users</p>
+                </div>
             </div>
 
             <div class="user-stat-card">
                 <div class="stat-icon stat-purple">
                     <i class="fas fa-user-nurse"></i>
                 </div>
-                <div class="stat-label">Pharmacists</div>
+                <div class="stat-label">
                 <h3><?= number_format($summary['pharmacists'] ?? 0) ?></h3>
+                <p>Pharmacists</p>
+                </div>
             </div>
 
         </div>

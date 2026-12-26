@@ -50,7 +50,7 @@ $userStmt->close();
 
 if (!$user) {
     session_destroy();
-    header("Location: ../../login.php");
+    header("Location: ../../sign_in");
     exit;
 }
 
@@ -145,29 +145,60 @@ if ($search !== '') {
     | FIND MEDICINE
     |--------------------------------------------------------------------------
     */
+
+
+    /* ---------------------------------------------------------
+   FIND MEDICINE WITH SUPPLIER AVAILABILITY PRIORITY
+--------------------------------------------------------- */
+
     $medicineStmt = $conn->prepare("
     SELECT
-        m.id,
-        gn.name AS generic_name,
+    m.id,
+    m.brand_id,
+    m.generic_id,
+    m.dosage_form_id,
+    m.strength,
+    m.pack_size_per_strip,
+    gn.name AS generic_name,
         bn.name AS brand_name,
         m.strength,
         m.pack_size_per_strip,
         c.name AS category_name,
-        df.name AS dosage_form_name
+        df.name AS dosage_form_name,
+
+        EXISTS (
+            SELECT 1
+            FROM batches b
+            INNER JOIN supplier_medicine sm
+                ON sm.batch_id = b.id
+            INNER JOIN supply_companies sc
+                ON sc.id = sm.s_id
+            WHERE b.medicine_id = m.id
+              AND b.status = 'active'
+              AND sc.status = 'active'
+        ) AS has_supplier
+
     FROM medicines m
-    LEFT JOIN generic_names gn
+
+    INNER JOIN generic_names gn
         ON gn.id = m.generic_id
-    LEFT JOIN brand_names bn
+    INNER JOIN brand_names bn
         ON bn.id = m.brand_id
     LEFT JOIN categories c
         ON c.id = m.category_id
     LEFT JOIN dosage_forms df
         ON df.id = m.dosage_form_id
     WHERE
-        bn.name LIKE ?
-        OR gn.name LIKE ?
-        OR m.strength LIKE ?
-    ORDER BY m.id DESC
+        m.status = 'active'
+        AND (
+            bn.name LIKE ?
+            OR gn.name LIKE ?
+            OR m.strength LIKE ?
+        )
+    ORDER BY
+        has_supplier DESC,
+        m.id DESC
+
     LIMIT 1
 ");
 
@@ -185,10 +216,8 @@ if ($search !== '') {
     );
 
     $medicineStmt->execute();
-
     $medicineResult = $medicineStmt->get_result();
     $medicine = $medicineResult->fetch_assoc();
-
     $medicineStmt->close();
 
     /* ---------------------------------------------------------
@@ -198,55 +227,59 @@ if ($search !== '') {
 
         $medicine_id = (int) $medicine['id'];
 
+
         $supplierStmt = $conn->prepare("
-            SELECT
-                sm.sm_id,
-                sm.s_id AS supplier_id,
-                sm.batch_id,
+    SELECT
+        sm.sm_id,
+        sm.s_id AS supplier_id,
+        sm.batch_id,
+        sc.name AS supplier_name,
+        sc.logo AS supplier_logo,
+        sc.status AS supplier_status,
+        b.batch_number,
+        b.mfg_date,
+        b.expiry_date,
+        b.cost_price,
+        b.selling_price,
+        b.quantity,
+        DATEDIFF(b.expiry_date, CURDATE()) AS days_until_expiry
 
-                sc.name AS supplier_name,
-                sc.logo AS supplier_logo,
-                sc.status AS supplier_status,
+    FROM supplier_medicine sm
 
-                b.batch_number,
-                b.mfg_date,
-                b.expiry_date,
-                b.cost_price,
-                b.selling_price,
-                b.quantity,
+    INNER JOIN supply_companies sc
+        ON sc.id = sm.s_id
 
-                DATEDIFF(
-                    b.expiry_date,
-                    CURDATE()
-                ) AS days_until_expiry
+    INNER JOIN batches b
+        ON b.id = sm.batch_id
 
-            FROM supplier_medicine sm
+    INNER JOIN medicines matched_m
+        ON matched_m.id = b.medicine_id
 
-            INNER JOIN supply_companies sc
-                ON sc.id = sm.s_id
+    WHERE
+        matched_m.status = 'active'
+        AND matched_m.brand_id = ?
+        AND matched_m.generic_id = ?
+        AND matched_m.strength = ?
+        AND matched_m.dosage_form_id = ?
+        AND b.status = 'active'
+        AND sc.status = 'active'
 
-            INNER JOIN batches b
-                ON b.id = sm.batch_id
-
-            WHERE b.medicine_id = ?
-              AND b.status = 'active'
-              AND sc.status = 'active'
-
-            ORDER BY $orderBy
-        ");
-
-        if (!$supplierStmt) {
-            die("Supplier query preparation failed: " . $conn->error);
-        }
+    ORDER BY $orderBy
+");
 
         $supplierStmt->bind_param(
-            "i",
-            $medicine_id
+            "iisi",
+            $medicine['brand_id'],
+            $medicine['generic_id'],
+            $medicine['strength'],
+            $medicine['dosage_form_id']
         );
 
         $supplierStmt->execute();
 
         $supplierResult = $supplierStmt->get_result();
+
+        $suppliers = [];
 
         while ($row = $supplierResult->fetch_assoc()) {
             $suppliers[] = $row;
@@ -254,30 +287,44 @@ if ($search !== '') {
 
         $supplierStmt->close();
 
+
         /* ---------------------------------------------------------
            GET CURRENT PHARMACY STOCK
         --------------------------------------------------------- */
+
         $stockStmt = $conn->prepare("
-            SELECT
-                COALESCE(SUM(b.quantity), 0) AS total_quantity
-            FROM pharmacies_medicine pm
+    SELECT
+        COALESCE(SUM(b.quantity), 0) AS total_quantity
 
-            INNER JOIN batches b
-                ON b.id = pm.batch_id
+    FROM pharmacies_medicine pm
 
-            WHERE pm.p_id = ?
-              AND b.medicine_id = ?
-              AND b.status = 'active'
-        ");
+    INNER JOIN batches b
+        ON b.id = pm.batch_id
+
+    INNER JOIN medicines matched_m
+        ON matched_m.id = b.medicine_id
+
+    WHERE pm.p_id = ?
+      AND matched_m.brand_id = ?
+      AND matched_m.generic_id = ?
+      AND matched_m.strength = ?
+      AND matched_m.dosage_form_id = ?
+      AND matched_m.pack_size_per_strip = ?
+      AND b.status = 'active'
+");
 
         if (!$stockStmt) {
             die("Stock query preparation failed: " . $conn->error);
         }
 
         $stockStmt->bind_param(
-            "ii",
+            "iiisii",
             $pharmacy_id,
-            $medicine_id
+            $medicine['brand_id'],
+            $medicine['generic_id'],
+            $medicine['strength'],
+            $medicine['dosage_form_id'],
+            $medicine['pack_size_per_strip']
         );
 
         $stockStmt->execute();
@@ -288,6 +335,7 @@ if ($search !== '') {
         $currentStock = (int) ($stockData['total_quantity'] ?? 0);
 
         $stockStmt->close();
+
     }
 }
 
@@ -676,14 +724,13 @@ include __DIR__ . "/partials/header.php";
 
     <!-- SEARCH -->
     <div class="search-box">
-
-        <form method="GET" class="search-form">
-
+        <form method="GET" action="" class="search-form">
             <input type="text" name="search" class="search-input"
-                placeholder="Search medicine by brand name, generic name or strength..."
-                value="<?= htmlspecialchars($search) ?>" required>
+                placeholder="Search medicine by brand, generic or strength..."
+                value="<?= htmlspecialchars($_GET['search'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
 
-            <input type="hidden" name="sort" value="<?= htmlspecialchars($sort) ?>">
+            <input type="hidden" name="sort"
+                value="<?= htmlspecialchars($_GET['sort'] ?? 'price-asc', ENT_QUOTES, 'UTF-8') ?>">
 
             <button type="submit" class="search-btn">
                 <i class="fa-solid fa-magnifying-glass"></i>
@@ -755,25 +802,19 @@ include __DIR__ . "/partials/header.php";
                             Generic:
                             <?= htmlspecialchars($medicine['generic_name']) ?>
                         </div>
-
                     <?php endif; ?>
 
                     <div class="medicine-meta">
-
                         <?php if (!empty($medicine['strength'])): ?>
-
                             <span class="meta-badge">
                                 <?= htmlspecialchars($medicine['strength']) ?>
                             </span>
-
                         <?php endif; ?>
 
                         <?php if (!empty($medicine['category_name'])): ?>
-
                             <span class="meta-badge">
                                 <?= htmlspecialchars($medicine['category_name']) ?>
                             </span>
-
                         <?php endif; ?>
 
                         <?php if (!empty($medicine['dosage_form_name'])): ?>

@@ -1,4 +1,3 @@
-
 const notificationBtn = document.getElementById("notificationBtn");
 const notificationPopup = document.getElementById("notificationPopup");
 

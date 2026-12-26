@@ -1,12 +1,13 @@
 <?php
 session_start();
 
-$title = "Verification";
 require_once __DIR__ . '/../../config/conn.php';
 if (!isset($_SESSION['user_id'])) {
-    header("Location: /Pharmalyze/auth/login.php");
+    header("Location: /Pharmalyze/auth/sign_in");
     exit;
 }
+$title = "Verification";
+
 $adminId = (int) $_SESSION['user_id'];
 $auth = $conn->prepare("SELECT r.role_name FROM users u JOIN roles r ON u.role_id=r.id WHERE u.id=? AND u.status='active'");
 $auth->bind_param("i", $adminId);
@@ -18,6 +19,56 @@ if (!$admin || strtolower($admin['role_name']) !== 'admin') {
 }
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+// Update business status
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_business_status'])) {
+
+    if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'] ?? '')) {
+        die("Invalid request.");
+    }
+
+    $type = $_POST['business_type'] ?? '';
+    $businessId = (int) ($_POST['business_id'] ?? 0);
+    $status = $_POST['business_status'] ?? '';
+
+    // Allowed business tables and statuses
+    $allowedStatuses = [
+        'pharmacy' => ['pending', 'active', 'inactive','suspended'],
+        'supplier' => ['pending', 'active', 'inactive', 'suspended']
+    ];
+
+    $table = [
+        'pharmacy' => 'pharmacies',
+        'supplier' => 'supply_companies'
+    ];
+
+    if (
+        !isset($table[$type]) ||
+        !in_array($status, $allowedStatuses[$type], true) ||
+        $businessId <= 0
+    ) {
+        $message = "Invalid status update request.";
+        $messageType = "error";
+
+    } else {
+
+        $updateStatus = $conn->prepare(
+            "UPDATE {$table[$type]} SET status=? WHERE id=?"
+        );
+
+        $updateStatus->bind_param("si", $status, $businessId);
+
+        if ($updateStatus->execute()) {
+            $message = "Business status updated successfully.";
+            $messageType = "success";
+        } else {
+            $message = "Unable to update business status.";
+            $messageType = "error";
+        }
+
+        $updateStatus->close();
+    }
 }
 $message = '';
 $messageType = '';
@@ -167,6 +218,50 @@ function documentLink($path, $label)
 ?>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <style>
+    .status-form {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .status-select {
+        width: 85px;
+        padding: 7px 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        background: #fff;
+        color: #1e293b;
+        font-size: 13px;
+        cursor: pointer;
+        outline: none;
+    }
+
+    .status-select:focus {
+        border-color: #00b894;
+    }
+
+    .btn-status-save {
+        width: 30px;
+        height: 30px;
+        border: none;
+        border-radius: 10px;
+        background: #00b894;
+        color: white;
+        font-size: 17px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .btn-status-save:hover {
+        background: #009b7c;
+    }
+
+    .btn-status-save:active {
+        transform: scale(0.96);
+    }
+
     * {
         margin: 0;
         padding: 0;
@@ -211,7 +306,7 @@ function documentLink($path, $label)
         background: #fff;
         border: 1px solid #e2e8f0;
         border-radius: 12px;
-        padding: 20px;
+        padding: 16px;
         display: flex;
         align-items: center;
         gap: 14px
@@ -224,12 +319,12 @@ function documentLink($path, $label)
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 19px
+        font-size: 19px;
     }
 
     .stat-card h3 {
         font-size: 22px;
-        margin-bottom: 4px
+        margin-bottom: 4px;
     }
 
     .stat-card p {
@@ -557,6 +652,58 @@ function documentLink($path, $label)
         background: #b91c1c
     }
 
+    .decision-options {
+        display: flex;
+        gap: 20px;
+        margin: 15px 0;
+    }
+
+    .decision-options label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .decision-options input[type="radio"] {
+        accent-color: #00b894;
+        cursor: pointer;
+        width: 16px;
+        height: 16px;
+    }
+
+    .rejection-box {
+        display: none;
+        margin-top: 15px;
+    }
+
+    .rejection-box textarea {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        resize: vertical;
+        min-height: 80px;
+        font-family: inherit;
+    }
+
+    .btn-confirm {
+        background: #00b894;
+        color: white;
+        padding: 10px 20px;
+        border: none;
+        border-radius: 7px;
+        cursor: pointer;
+        font-weight: 600;
+        margin-top: 15px;
+    }
+
+    .btn-confirm:hover {
+        background: #009b7c;
+    }
+
     @media(max-width:1000px) {
         .stats-grid {
             grid-template-columns: repeat(2, 1fr)
@@ -657,6 +804,7 @@ function documentLink($path, $label)
                             <th>Business Name</th>
                             <th>Type</th>
                             <th>Contact</th>
+                            <th>Business Status</th>
                             <th>Registration Date</th>
                             <th>Verification</th>
                             <th>Action</th>
@@ -680,7 +828,51 @@ function documentLink($path, $label)
                                 </td>
                                 <td><span class="type-badge"><?= e($row['business_type']) ?></span></td>
                                 <td><?= e($row['phone']) ?></td>
-                                <td><?= date('d M Y', strtotime($row['created_at'])) ?></td>
+
+<td>
+    <form method="POST" class="status-form">
+
+        <input type="hidden" name="csrf_token"
+               value="<?= e($_SESSION['csrf_token']) ?>">
+
+        <input type="hidden" name="update_business_status" value="1">
+
+        <input type="hidden" name="business_type"
+               value="<?= e($row['business_type']) ?>">
+
+        <input type="hidden" name="business_id"
+               value="<?= (int) $row['business_id'] ?>">
+
+        <select name="business_status" class="status-select">
+
+            <?php
+            $businessStatuses = ['pending', 'active', 'inactive'];
+
+            if ($row['business_type'] === 'supplier') {
+                $businessStatuses[] = 'suspended';
+            }
+
+            foreach ($businessStatuses as $status):
+            ?>
+
+                <option value="<?= e($status) ?>"
+                    <?= strtolower($row['business_status']) === $status ? 'selected' : '' ?>>
+                    <?= ucfirst($status) ?>
+                </option>
+
+            <?php endforeach; ?>
+
+        </select>
+
+        <button type="submit" class="btn-status-save"
+                title="Save business status">
+            <i class="fas fa-check"></i>
+        </button>
+
+    </form>
+</td>
+
+<td><?= date('d M Y', strtotime($row['created_at'])) ?></td>
                                 <td><span class="status status-<?= e($currentStatus) ?>"><?= e($currentStatus) ?></span>
                                 </td>
                                 <td><button type="button" class="btn-view" onclick="openDetails(this)"
@@ -690,7 +882,7 @@ function documentLink($path, $label)
                         <?php endforeach; ?>
                         <?php if ($visible === 0): ?>
                             <tr>
-                                <td colspan="6">
+                                <td colspan="7">
                                     <div class="empty"><i class="fas fa-folder-open"></i>
                                         <h3>No verification requests</h3>
                                         <p>No records match the selected filters.</p>
@@ -722,8 +914,56 @@ function documentLink($path, $label)
             return String(value ?? 'Not provided').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]; });
         }
         function docLink(path, label) {
-            if (!path) return '<p class="missing">' + escapeHtml(label) + ': Not uploaded</p>';
-            return '<a class="doc-link" href="' + escapeHtml(path) + '" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> View ' + escapeHtml(label) + '</a>';
+            if (!path) {
+                return '<p class="missing">' + escapeHtml(label) +
+                    ': Not uploaded</p>';
+            }
+
+            // Normalize the stored path
+            path = String(path).replace(/\\/g, '/').trim();
+
+            // Construct the correct project URL
+            let fileUrl;
+
+            if (path.startsWith('/Pharmalyze/')) {
+                fileUrl = path;
+            } else {
+                fileUrl = '/Pharmalyze/' + path.replace(/^\/+/, '');
+            }
+
+            return `
+        <a class="doc-link"
+           href="${escapeHtml(fileUrl)}"
+           target="_blank"
+           rel="noopener">
+            <i class="fas fa-file-pdf"></i>
+            View ${escapeHtml(label)}
+        </a>
+    `;
+        }
+        function toggleRejection(form) {
+
+            const decision = form.querySelector(
+                'input[name="decision"]:checked'
+            );
+
+            const rejectionBox = form.querySelector('.rejection-box');
+            const reasonField = form.querySelector(
+                'textarea[name="rejection_reason"]'
+            );
+
+            if (decision && decision.value === 'rejected') {
+
+                rejectionBox.style.display = 'block';
+                reasonField.required = true;
+
+            } else {
+
+                rejectionBox.style.display = 'none';
+                reasonField.required = false;
+                reasonField.value = '';
+
+            }
         }
         function openDetails(button) {
             const b = JSON.parse(button.dataset.business);
@@ -749,20 +989,104 @@ function documentLink($path, $label)
             document.getElementById('documentDetails').innerHTML = docs;
             const area = document.getElementById('decisionArea');
             if (b.verification_status === 'pending' || !b.verification_status) {
-                area.innerHTML = '<form class="decision-form" method="POST" onsubmit="return validateDecision(this)"><input type="hidden" name="csrf_token" value="' + escapeHtml(csrfToken) + '"><input type="hidden" name="verify_business" value="1"><input type="hidden" name="business_type" value="' + escapeHtml(b.business_type) + '"><input type="hidden" name="business_id" value="' + Number(b.business_id) + '"><label>Rejection Reason (required when rejecting)</label><textarea name="rejection_reason" placeholder="Enter reason if rejecting..."></textarea><div class="decision-buttons"><button class="btn-approve" type="submit" name="decision" value="approved"><i class="fas fa-check"></i> Approve</button><button class="btn-reject" type="submit" name="decision" value="rejected"><i class="fas fa-times"></i> Reject</button></div></form>';
+
+                area.innerHTML = `
+        <form class="decision-form" method="POST"
+              onsubmit="return validateDecision(this)">
+
+            <input type="hidden" name="csrf_token"
+                   value="${escapeHtml(csrfToken)}">
+
+            <input type="hidden" name="verify_business" value="1">
+
+            <input type="hidden" name="business_type"
+                   value="${escapeHtml(b.business_type)}">
+
+            <input type="hidden" name="business_id"
+                   value="${Number(b.business_id)}">
+
+            <label>Select Verification Decision</label>
+
+            <div class="decision-options">
+
+                <label>
+                    <input type="radio"
+                           name="decision"
+                           value="approved"
+                           required
+                           onchange="toggleRejection(this.form)">
+                    Approve
+                </label>
+
+                <label>
+                    <input type="radio"
+                           name="decision"
+                           value="rejected"
+                           required
+                           onchange="toggleRejection(this.form)">
+                    Reject
+                </label>
+
+            </div>
+
+            <div class="rejection-box">
+                <label>Rejection Reason <span style="color:red">*</span></label>
+
+                <textarea name="rejection_reason"
+                          placeholder="Enter the reason for rejection..."></textarea>
+            </div>
+
+            <button type="submit" class="btn-confirm">
+                OK
+            </button>
+
+        </form>
+    `;
+
             } else {
-                area.innerHTML = '<div class="decision-form"><p><strong>Review result:</strong> ' + escapeHtml(b.verification_status) + '</p><p>' + escapeHtml(b.rejection_reason || 'No rejection reason.') + '</p></div>';
+
+                area.innerHTML = `
+        <div class="decision-form">
+            <p>
+                <strong>Review result:</strong>
+                ${escapeHtml(b.verification_status)}
+            </p>
+
+            ${b.verification_status === 'rejected' && b.rejection_reason
+                        ? `<p>${escapeHtml(b.rejection_reason)}</p>`
+                        : ''
+                    }
+        </div>
+    `;
             }
             document.getElementById('detailsModal').classList.add('show');
         }
         function validateDecision(form) {
-            const submitter = document.activeElement;
-            if (submitter.value === 'rejected' && !form.rejection_reason.value.trim()) {
-                alert('Please enter a reason for rejection.');
+
+            const decision = form.querySelector(
+                'input[name="decision"]:checked'
+            );
+
+            if (!decision) {
+                alert('Please select Approve or Reject.');
                 return false;
             }
-            if (!confirm('Are you sure you want to ' + submitter.value + ' this request?')) return false;
-            return true;
+
+            if (decision.value === 'rejected') {
+
+                const reason = form.rejection_reason.value.trim();
+
+                if (!reason) {
+                    alert('Please enter a rejection reason.');
+                    form.rejection_reason.focus();
+                    return false;
+                }
+            }
+
+            return confirm(
+                'Are you sure you want to ' +
+                decision.value + ' this request?'
+            );
         }
         function closeDetails() {
             document.getElementById('detailsModal').classList.remove('show');

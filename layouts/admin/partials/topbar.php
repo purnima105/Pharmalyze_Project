@@ -109,21 +109,21 @@ $role = $user['role_name']; // Admin, Pharmacist, Supplier
 <div class="notification-wrapper">
 
     <button
-        type="button"
-        class="notification-btn"
-        id="notificationBtn"
-        aria-label="Notifications"
-    >
-        <i class="fa-solid fa-bell fa-2xl"></i>
+    type="button"
+    class="notification-btn"
+    id="notificationBtn"
+    aria-label="Notifications"
+>
+    <i class="fa-solid fa-bell fa-2xl"></i>
 
-        <?php if ($unread_notifications > 0): ?>
-            <span class="badge">
-                <?= $unread_notifications > 99
-                    ? '99+'
-                    : $unread_notifications ?>
-            </span>
-        <?php endif; ?>
-    </button>
+    <?php if ($unread_notifications > 0): ?>
+        <span class="badge">
+            <?= $unread_notifications > 99
+                ? '99+'
+                : $unread_notifications ?>
+        </span>
+    <?php endif; ?>
+</button>
 
     <div class="notification-popup" id="notificationPopup">
 
@@ -140,7 +140,7 @@ $role = $user['role_name']; // Admin, Pharmacist, Supplier
             <?php foreach ($latest_notifications as $notification): ?>
 
                 <a
-                    href="notifications.php"
+                    href="../notification"
                     class="notification-item <?= $notification['is_read'] ? '' : 'unread' ?>"
                 >
                     <strong>
@@ -163,8 +163,8 @@ $role = $user['role_name']; // Admin, Pharmacist, Supplier
 
         <?php endif; ?>
 
-        <a href="../common/notifications" class="view-more">
-            View More
+        <a href="notification" class="view-more">
+             View All Notifications
         </a>
 
     </div>
@@ -189,28 +189,12 @@ $role = $user['role_name']; // Admin, Pharmacist, Supplier
                 </div>
 
                 <div class="profile-popup" id="profilePopup">
-
-                    <a href="profile">
-                        <i class="fa-solid fa-user"></i>
-                        My Profile
-                    </a>
-
-                    <!-- <a href="setting">
-                        <i class="fa-solid fa-gear"></i>
-                        Settings
-                    </a> -->
-
                     <a href="../../auth/logout.php" class="logout">
                         <i class="fa-solid fa-right-from-bracket"></i>
                         Logout
                     </a>
-
                 </div>
-
             </div>
-
         </div>
-
     </nav>
-
     <!-- CONTENT STARTS HERE -->

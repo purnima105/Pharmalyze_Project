@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../config/conn.php';
 /*LOGIN CHECK*/
 
 if (!isset($_SESSION['user_id'])) {
-    header("Location: ../../login.php");
+    header("Location: ../../sign_in");
     exit;
 }
 
@@ -110,6 +110,7 @@ $order_id = (int) $cartOrder['id'];
 $cartItems = [];
 $grandTotal = 0;
 
+
 $stmt = $conn->prepare("
     SELECT
 
@@ -125,17 +126,22 @@ $stmt = $conn->prepare("
         sm.batch_id,
 
         b.batch_number,
+        b.mfg_date,
+        b.expiry_date,
         b.cost_price,
         b.selling_price,
         b.quantity AS available_quantity,
 
         m.id AS medicine_id,
-        m.generic_name,
-        m.brand_name,
+        m.generic_id,
+        m.brand_id,
         m.strength,
+        m.pack_size_per_strip,
+
+        gn.name AS generic_name,
+        bn.name AS brand_name,
 
         df.name AS dosage_form,
-
         man.name AS manufacturer
 
     FROM orders_items oi
@@ -155,6 +161,12 @@ $stmt = $conn->prepare("
     INNER JOIN medicines m
         ON m.id = b.medicine_id
 
+    INNER JOIN generic_names gn
+        ON gn.id = m.generic_id
+
+    INNER JOIN brand_names bn
+        ON bn.id = m.brand_id
+
     LEFT JOIN dosage_forms df
         ON df.id = m.dosage_form_id
 
@@ -166,6 +178,8 @@ $stmt = $conn->prepare("
       AND sc.status = 'active'
       AND b.status = 'active'
       AND m.status = 'active'
+      AND gn.status = 'active'
+      AND bn.status = 'active'
 
     ORDER BY oi.id ASC
 ");
@@ -183,12 +197,7 @@ while ($item = $result->fetch_assoc()) {
         continue;
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | USE PRICE STORED IN ORDERS_ITEMS
-    |--------------------------------------------------------------------------
-    */
-
+    // Use price saved when medicine was added to cart
     $unitPrice = (float) $item['unit_price'];
 
     $itemTotal = $unitPrice * $quantity;
@@ -202,6 +211,7 @@ while ($item = $result->fetch_assoc()) {
 }
 
 $stmt->close();
+
 
 /*
 |--------------------------------------------------------------------------
