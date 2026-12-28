@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_business_statu
 
     // Allowed business tables and statuses
     $allowedStatuses = [
-        'pharmacy' => ['pending', 'active', 'inactive','suspended'],
+        'pharmacy' => ['pending', 'active', 'inactive', 'suspended'],
         'supplier' => ['pending', 'active', 'inactive', 'suspended']
     ];
 
@@ -104,8 +104,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_business'])) {
             } else {
                 $conn->begin_transaction();
                 try {
-                    $verification = $conn->prepare("UPDATE business_documents SET verification_status=?, rejection_reason=?, verified_by=?, verified_at=NOW() WHERE $column=? AND verification_status='pending'");
-                    $verification->bind_param("ssii", $decision, $reason, $adminId, $businessId);
+                    // Convert admin decision to database verification status
+                    $verificationStatus = ($decision === 'approved') ? 'verified' : 'rejected';
+
+                    $verification = $conn->prepare("
+    UPDATE business_documents
+    SET verification_status=?,
+        rejection_reason=?,
+        verified_by=?,
+        verified_at=NOW()
+    WHERE $column=? AND verification_status='pending'
+");
+
+                    $verification->bind_param(
+                        "ssii",
+                        $verificationStatus,
+                        $reason,
+                        $adminId,
+                        $businessId
+                    );
                     $verification->execute();
                     if ($verification->affected_rows !== 1) {
                         throw new Exception("Verification record not found or already reviewed.");
@@ -187,18 +204,29 @@ ORDER BY created_at DESC
 ";
 $result = $conn->query($sql);
 $records = [];
-$stats = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0];
+
+$stats = [
+    'total' => 0,
+    'pending' => 0,
+    'verified' => 0,
+    'rejected' => 0
+];
+
 while ($row = $result->fetch_assoc()) {
+
     $records[] = $row;
+
     $status = $row['verification_status'] ?? 'pending';
+
     $stats['total']++;
+
     if (isset($stats[$status])) {
         $stats[$status]++;
     }
 }
 $filter = $_GET['status'] ?? '';
 $typeFilter = $_GET['type'] ?? '';
-$allowedStatuses = ['', 'pending', 'approved', 'rejected'];
+$allowedStatuses = ['', 'pending', 'verified', 'rejected'];
 $allowedTypes = ['', 'pharmacy', 'supplier'];
 if (!in_array($filter, $allowedStatuses, true))
     $filter = '';
@@ -768,7 +796,7 @@ function documentLink($path, $label)
             <div class="stat-card">
                 <div class="stat-icon green"><i class="fas fa-check-circle"></i></div>
                 <div>
-                    <h3><?= $stats['approved'] ?></h3>
+                    <h3><?= $stats['verified'] ?></h3>
                     <p>Approved</p>
                 </div>
             </div>
@@ -792,7 +820,7 @@ function documentLink($path, $label)
                     <select name="status" onchange="this.form.submit()">
                         <option value="">All Verification Status</option>
                         <option value="pending" <?= $filter === 'pending' ? 'selected' : '' ?>>Pending</option>
-                        <option value="approved" <?= $filter === 'approved' ? 'selected' : '' ?>>Approved</option>
+                        <option value="verified" <?= $filter === 'verified' ? 'selected' : '' ?>>Verified</option>
                         <option value="rejected" <?= $filter === 'rejected' ? 'selected' : '' ?>>Rejected</option>
                     </select>
                 </form>
@@ -829,50 +857,46 @@ function documentLink($path, $label)
                                 <td><span class="type-badge"><?= e($row['business_type']) ?></span></td>
                                 <td><?= e($row['phone']) ?></td>
 
-<td>
-    <form method="POST" class="status-form">
+                                <td>
+                                    <form method="POST" class="status-form">
 
-        <input type="hidden" name="csrf_token"
-               value="<?= e($_SESSION['csrf_token']) ?>">
+                                        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
 
-        <input type="hidden" name="update_business_status" value="1">
+                                        <input type="hidden" name="update_business_status" value="1">
 
-        <input type="hidden" name="business_type"
-               value="<?= e($row['business_type']) ?>">
+                                        <input type="hidden" name="business_type" value="<?= e($row['business_type']) ?>">
 
-        <input type="hidden" name="business_id"
-               value="<?= (int) $row['business_id'] ?>">
+                                        <input type="hidden" name="business_id" value="<?= (int) $row['business_id'] ?>">
 
-        <select name="business_status" class="status-select">
+                                        <select name="business_status" class="status-select">
 
-            <?php
-            $businessStatuses = ['pending', 'active', 'inactive'];
+                                            <?php
+                                            $businessStatuses = ['pending', 'active', 'inactive'];
 
-            if ($row['business_type'] === 'supplier') {
-                $businessStatuses[] = 'suspended';
-            }
+                                            if ($row['business_type'] === 'supplier') {
+                                                $businessStatuses[] = 'suspended';
+                                            }
 
-            foreach ($businessStatuses as $status):
-            ?>
+                                            foreach ($businessStatuses as $status):
+                                                ?>
 
-                <option value="<?= e($status) ?>"
-                    <?= strtolower($row['business_status']) === $status ? 'selected' : '' ?>>
-                    <?= ucfirst($status) ?>
-                </option>
+                                                <option value="<?= e($status) ?>"
+                                                    <?= strtolower($row['business_status']) === $status ? 'selected' : '' ?>>
+                                                    <?= ucfirst($status) ?>
+                                                </option>
 
-            <?php endforeach; ?>
+                                            <?php endforeach; ?>
 
-        </select>
+                                        </select>
 
-        <button type="submit" class="btn-status-save"
-                title="Save business status">
-            <i class="fas fa-check"></i>
-        </button>
+                                        <button type="submit" class="btn-status-save" title="Save business status">
+                                            <i class="fas fa-check"></i>
+                                        </button>
 
-    </form>
-</td>
+                                    </form>
+                                </td>
 
-<td><?= date('d M Y', strtotime($row['created_at'])) ?></td>
+                                <td><?= date('d M Y', strtotime($row['created_at'])) ?></td>
                                 <td><span class="status status-<?= e($currentStatus) ?>"><?= e($currentStatus) ?></span>
                                 </td>
                                 <td><button type="button" class="btn-view" onclick="openDetails(this)"
@@ -1102,5 +1126,6 @@ function documentLink($path, $label)
 
 </html>
 <?php
+include 'partials/footer.php';
 $auth->close();
 ?>

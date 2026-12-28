@@ -18,29 +18,45 @@ if (isset($_SESSION['status'])) {
 // handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-    $entered_otp = $_POST['otp'];
+    $entered_otp = $_POST['otp'] ?? '';
     $stored_otp = $_SESSION['reset_otp'];
     $otp_time = $_SESSION['otp_time'];
 
-    // check OTP expiry (10 minutes)
+    // Check OTP expiry (10 minutes)
     if (time() - $otp_time > 600) {
+
         $error = "OTP has expired. Please request a new one.";
-        unset($_SESSION['reset_otp'], $_SESSION['otp_time']);
+        unset($_SESSION['reset_otp'], $_SESSION['otp_time'], $_SESSION['otp_attempts']);
+
     }
-    // verify OTP
-    else if (password_verify($entered_otp, $stored_otp)) {
+    // Check maximum OTP attempts
+    elseif (($_SESSION['otp_attempts'] ?? 0) >= 5) {
 
-        $_SESSION['otp_verified'] = true;
+        $error = "Too many incorrect attempts. Please request a new OTP.";
+        unset($_SESSION['reset_otp'], $_SESSION['otp_time'], $_SESSION['otp_attempts']);
 
-        // OTP cannot be reused
-        unset($_SESSION['reset_otp']);
-        unset($_SESSION['otp_time']);
+    }
+    else {
 
-        header("Location: reset_password");
-        exit();
+        $_SESSION['otp_attempts'] = ($_SESSION['otp_attempts'] ?? 0) + 1;
 
-    } else {
-        $error = "Invalid OTP. Please try again.";
+        // Verify OTP
+        if (password_verify($entered_otp, $stored_otp)) {
+
+            $_SESSION['otp_verified'] = true;
+            $_SESSION['otp_verified_time'] = time();
+
+            // OTP cannot be reused
+            unset($_SESSION['reset_otp'], $_SESSION['otp_time'], $_SESSION['otp_attempts']);
+
+            header("Location: reset_password");
+            exit();
+
+        } else {
+
+            $error = "Invalid OTP. Please try again.";
+
+        }
     }
 }
 ?>
@@ -52,9 +68,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Verify OTP | Pharmalyze</title>
-      <link rel="icon" type="image/png" href="../assets/logo.png">
+    <link rel="icon" type="image/png" href="../assets/logo.png">
     <link rel="stylesheet" href="../auth.css">
 </head>
+
 <body>
     <div class="container">
         <form method="POST" class="form">

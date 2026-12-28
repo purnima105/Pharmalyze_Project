@@ -7,16 +7,24 @@ if (!$conn) {
 }
 
 
-// Check OTP verification
-if (!isset($_SESSION['otp_verified']) || !isset($_SESSION['reset_email'])) {
-    header("Location: forgot_password.php");
+// Check OTP verification, otp validity
+if (
+    !isset($_SESSION['otp_verified']) ||
+    !isset($_SESSION['reset_email']) ||
+    !isset($_SESSION['otp_verified_time']) ||
+    (time() - $_SESSION['otp_verified_time'] > 600)
+) {
+    session_unset();
+    session_destroy();
+
+    header("Location: forgot_password");
     exit();
 }
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
-    $password = trim($_POST['password']);
-    $confirm_password = trim($_POST['confirm_password']);
+    $password = $_POST['password'] ?? '';
+$confirm_password = $_POST['confirm_password'] ?? '';
 
     if ($password !== $confirm_password) {
         $error = "Passwords do not match!";
@@ -30,11 +38,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $stmt = $conn->prepare("UPDATE users SET password = ? WHERE email = ?");
         $stmt->bind_param("ss", $hashed_password, $email);
 
-        if ($stmt->execute()) {
+        if ($stmt->execute() && $stmt->affected_rows > 0) {
             session_unset();
             session_destroy();
 
-            header("Location: sign_in.php");
+            header("Location: sign_in");
             exit();
         } else {
             $error = "Error updating password. Please try again.";
@@ -60,11 +68,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         <?php 
         if (isset($error)) 
         { ?>
-        <div class="error"><?php echo $error; ?></div> <?php } ?>
-        <div class="form-group"> <label for="password">New Password</label> 
-        <input type="password" name="password" id="password" required> </div>
-        <div class="form-group"> <label for="confirm_password">Confirm Password</label> 
-        <input type="password" name="confirm_password" id="confirm_password" required> </div> 
+        <div class="error">
+            <?php echo $error; ?>
+        </div> 
+        <?php } ?>
+        <div class="form-group"> 
+            <label for="password">New Password</label> 
+        <input type="password" name="password" id="password" autocomplete="new-password" minlength="8" required> 
+    </div>
+        <div class="form-group"> 
+            <label for="confirm_password">Confirm Password</label> 
+        <input type="password" name="confirm_password" id="confirm_password" autocomplete="new-password" minlength="8" required> 
+    </div> 
         <input id="button" type="submit" value="Reset Password" />
     </form>
 </body>

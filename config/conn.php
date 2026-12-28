@@ -17,17 +17,6 @@ if (!$conn) {
     die("Connection failed: " . mysqli_connect_error());
 }
 
-// Create database if not exists
-// $sql = "CREATE DATABASE IF NOT EXISTS {$_ENV['DB_NAME']}";
-
-// if (!mysqli_query($conn, $sql)) {
-//     die("Database creation failed: " . mysqli_error($conn));
-// }
-
-// // Select database
-// mysqli_select_db($conn, $_ENV['DB_NAME']);
-
-
 // email configuration
 $smtpHost =$_ENV['SMTP_HOST'];
 $smtpUsername =$_ENV['SMTP_USERNAME'];

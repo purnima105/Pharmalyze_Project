@@ -62,6 +62,14 @@
                 </span>
                 <span class="nav-text">Suppliers</span>
             </a>
+
+            <!-- SETTINGS -->
+            <a href="<?= $basePath ?>setting" class="sidebar-link <?= $currentPage == 'setting' ? 'active' : '' ?>">
+                <span class="nav-icon">
+                    <i class="fa-solid fa-gear"></i>
+                </span>
+                <span class="nav-text">Settings</span>
+            </a>
         </div>
 
         <!-- BOTTOM AREA -->

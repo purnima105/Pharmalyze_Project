@@ -22,13 +22,19 @@
       <div id="logo">Pharmalyze</div>
 
       <div class="nav-links">
-        <a class="nav-link" href="#">Home</a>
-        <a class="nav-link" href="#services">Services</a>
-        <a class="nav-link" href="#about">About Us</a>
-        <a class="nav-link" href="#contact">Contact</a>
-        <a href="auth/sign_in"><button class="btn signin">Sign In</button></a>
-        <a href="auth/sign_up"><button class="btn signup">Sign Up</button></a>
-      </div>
+    <a class="nav-link" href="#">Home</a>
+    <a class="nav-link" href="#services">Services</a>
+    <a class="nav-link" href="#about">About Us</a>
+    <a class="nav-link" href="#contact">Contact</a>
+
+    <a href="auth/sign_in">
+        <button class="btn signin">Sign In</button>
+    </a>
+
+    <a href="auth/add_business">
+        <button class="btn signup">Add Business</button>
+    </a>
+</div>
     </nav>
   </header>
 
@@ -42,7 +48,7 @@
           alerts, and purchase medicines directly from suppliers with a few clicks. Streamline operations and
           stay ahead in healthcare delivery.
         </p>
-        <a href="auth/sign_up"><button class="btn signup">Get Started</button></a>
+        <a href="auth/add_business"><button class="btn signup">Get Started</button></a>
       </div>
       <!-- <div class="hero-image">
         <img src="assets/hero_image.png" width="400" />
@@ -204,8 +210,8 @@
 
       <div class="footer-contact" id="contact">
         <h3>Contact Us</h3>
-        <p>Email: pharmalyze@gmail.com</p>
-        <p>Phone: +977-98XXXXXXX</p>
+        <p>Email: pharmalyzebrt@gmail.com</p>
+        <p>Phone: +977-9704505203</p>
         <p>Location: Biratnagar, Nepal</p>
       </div>
     </div>
@@ -245,7 +251,7 @@
         }
 
       });
-    }, { threshold: 0.2 }); // start animation when 20% is visible
+    }, { threshold: 0.2 }); 
 
 
     // observe hero text

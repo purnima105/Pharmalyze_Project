@@ -9,7 +9,7 @@ require_once __DIR__ . '/../../config/conn.php';
 ----------------------------------------- */
 
 if (!isset($_SESSION['user_id'])) {
-    header("Location: ../../login.php");
+    header("Location: ../../sign_in");
     exit;
 }
 $title = "Manage Users";
@@ -35,7 +35,7 @@ $auth_result = mysqli_stmt_get_result($auth_stmt);
 
 if (mysqli_num_rows($auth_result) === 0) {
     session_destroy();
-    header("Location: ../../sign_in.php");
+    header("Location: ../../sign_in");
     exit;
 }
 
@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
         !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
     ) {
         $_SESSION['error'] = "Invalid request. Please try again.";
-        header("Location: users.php");
+        header("Location: users");
         exit;
     }
 
@@ -76,13 +76,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
 
     if (!$target_id || $target_id === $admin_id) {
         $_SESSION['error'] = "You cannot change your own account status.";
-        header("Location: users.php");
+        header("Location: users");
         exit;
     }
 
     if (!in_array($new_status, ['active', 'inactive'], true)) {
         $_SESSION['error'] = "Invalid account status.";
-        header("Location: users.php");
+        header("Location: users");
         exit;
     }
 
@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
         $_SESSION['error'] = "No changes were made or the user was not found.";
     }
 
-    header("Location: users.php");
+    header("Location: users");
     exit;
 }
 
@@ -751,7 +751,7 @@ unset($_SESSION['success'], $_SESSION['error']);
 
                 <h3>Registered Users</h3>
 
-                <form method="GET" action="users.php" class="users-filters">
+                <form method="GET" action="users" class="users-filters">
 
                     <input
                         type="text"
@@ -788,7 +788,7 @@ unset($_SESSION['success'], $_SESSION['error']);
                         <i class="fas fa-search"></i> Search
                     </button>
 
-                    <a href="users.php" class="reset-btn">
+                    <a href="users" class="reset-btn">
                         Reset
                     </a>
 
@@ -880,7 +880,7 @@ unset($_SESSION['success'], $_SESSION['error']);
 
                                         <form
                                             method="POST"
-                                            action="users.php"
+                                            action="users"
                                             onsubmit="return confirm('Are you sure you want to <?= $user['status'] === 'active' ? 'deactivate' : 'activate' ?> this user?');"
                                         >
 
@@ -989,5 +989,6 @@ unset($_SESSION['success'], $_SESSION['error']);
         </div>
 
     </div>
-
 </main>
+
+<?php include 'partials/footer.php'; ?>

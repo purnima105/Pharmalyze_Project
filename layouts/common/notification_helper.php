@@ -1,9 +1,9 @@
 
 <?php
 
-function notifyAdmin($conn, $type, $title, $message)
+function notifyAdmin($conn, $type, $title, $message, $referenceType = null, $referenceId = null)
 {
-    // Get the single admin's ID
+    // Get the active admin's ID
     $adminSql = "
         SELECT u.id
         FROM users u
@@ -22,11 +22,18 @@ function notifyAdmin($conn, $type, $title, $message)
     $admin = mysqli_fetch_assoc($adminResult);
     $adminId = (int) $admin['id'];
 
+    // Generate unique event key
+    $eventKey = null;
+
+    if ($referenceType !== null && $referenceId !== null) {
+        $eventKey = $type . ':' . $referenceId . ':admin:' . $adminId;
+    }
+
     // Insert notification
     $sql = "
         INSERT INTO notifications
-        (user_id, type, title, message)
-        VALUES (?, ?, ?, ?)
+        (user_id, type, title, message, reference_type, reference_id, event_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     ";
 
     $stmt = mysqli_prepare($conn, $sql);
@@ -37,11 +44,14 @@ function notifyAdmin($conn, $type, $title, $message)
 
     mysqli_stmt_bind_param(
         $stmt,
-        "isss",
+        "issssis",
         $adminId,
         $type,
         $title,
-        $message
+        $message,
+        $referenceType,
+        $referenceId,
+        $eventKey
     );
 
     $success = mysqli_stmt_execute($stmt);
@@ -50,3 +60,4 @@ function notifyAdmin($conn, $type, $title, $message)
 
     return $success;
 }
+

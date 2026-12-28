@@ -5,7 +5,7 @@ session_start();
 require_once __DIR__ . "/../../config/conn.php";
 
 if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
+    header("Location: sign_in");
     exit();
 }
 

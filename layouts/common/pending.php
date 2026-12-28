@@ -323,7 +323,7 @@ if ($verification_status === 'rejected') {
 
         </p>
 
-        <a href="?logout=1" class="logout">Logout</a>
+        <a href="?logout=1" class="logout">OK</a>
 
     </div>
 

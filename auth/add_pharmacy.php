@@ -1,41 +1,14 @@
 <?php
 session_start();
 
-require_once __DIR__ . "/../../config/conn.php";
-require_once __DIR__ . '/../common/notification_helper.php';
+require_once __DIR__ . "/../config/conn.php";
+require_once __DIR__ . "/../layouts/common/notification_helper.php";
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-// Allow only pharmacists
-if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] !== "Pharmacist") {
-    header("Location: ../../auth/sign_in");
-    exit();
-}
-
-$user_id = (int) $_SESSION['user_id'];
-
 $error = "";
 
-// Check if pharmacy already exists
-$check = $conn->prepare("
-    SELECT id
-    FROM pharmacies
-    WHERE user_id = ?
-    LIMIT 1
-");
-
-$check->bind_param("i", $user_id);
-$check->execute();
-
-if ($check->get_result()->num_rows > 0) {
-    header("Location: index.php");
-    exit();
-}
-
-$check->close();
-
-// Upload configuration
-$projectRoot = dirname(__DIR__, 2);
+$projectRoot = dirname(__DIR__);
 
 $uploadFolders = [
     'registration' => 'uploads/documents/pharmacies/registration/',
@@ -50,15 +23,15 @@ $allowedDocuments = [
     'image/png' => 'png'
 ];
 
-// File upload function
-function uploadFile($file, $folder, $allowedTypes, $projectRoot, $maxSize = 5242880)
+function uploadPharmacyFile($file, $folder, $allowedTypes, $projectRoot, $maxSize = 5242880)
 {
-    if (!isset($file) || $file['error'] !== UPLOAD_ERR_OK) {
+    if (!$file || $file['error'] !== UPLOAD_ERR_OK) {
         throw new Exception("Please upload a valid file.");
     }
 
     if ($file['size'] > $maxSize) {
-        throw new Exception("File size must not exceed 5 MB.");
+        throw new Exception("File size must not exceed " .
+            ($maxSize === 2097152 ? "2 MB." : "5 MB."));
     }
 
     $finfo = new finfo(FILEINFO_MIME_TYPE);
@@ -68,15 +41,13 @@ function uploadFile($file, $folder, $allowedTypes, $projectRoot, $maxSize = 5242
         throw new Exception("Invalid file type. Allowed formats: PDF, JPG and PNG.");
     }
 
-    $extension = $allowedTypes[$mime];
-
     $directory = $projectRoot . '/' . $folder;
 
-    if (!is_dir($directory)) {
-        mkdir($directory, 0755, true);
+    if (!is_dir($directory) && !mkdir($directory, 0755, true)) {
+        throw new Exception("Unable to create upload directory.");
     }
 
-    $filename = bin2hex(random_bytes(16)) . '.' . $extension;
+    $filename = bin2hex(random_bytes(16)) . '.' . $allowedTypes[$mime];
 
     if (!move_uploaded_file($file['tmp_name'], $directory . $filename)) {
         throw new Exception("Unable to upload file. Please try again.");
@@ -85,14 +56,17 @@ function uploadFile($file, $folder, $allowedTypes, $projectRoot, $maxSize = 5242
     return $folder . $filename;
 }
 
-// Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-    $name = trim($_POST['pharmacy_name'] ?? '');
-    $registration_no = trim($_POST['registration_number'] ?? '');
-    $pan_no = trim($_POST['pan_no'] ?? '');
-    $phone = trim($_POST['phone'] ?? '');
+    $username = trim($_POST['username'] ?? '');
     $email = trim($_POST['email'] ?? '');
+    $password = $_POST['password'] ?? '';
+    $confirmPassword = $_POST['confirm_password'] ?? '';
+
+    $name = trim($_POST['pharmacy_name'] ?? '');
+    $registrationNo = trim($_POST['registration_number'] ?? '');
+    $panNo = trim($_POST['pan_no'] ?? '');
+    $phone = trim($_POST['phone'] ?? '');
 
     $province = trim($_POST['province'] ?? '');
     $district = trim($_POST['district'] ?? '');
@@ -105,55 +79,96 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     try {
 
-        // Validate required fields
+        // Validate account details
         if (
-            empty($name) ||
-            empty($registration_no) ||
-            empty($pan_no) ||
-            empty($phone) ||
-            empty($email) ||
-            empty($province) ||
-            empty($district) ||
-            empty($municipality) ||
-            $ward < 1 || $ward > 255
+            $username === '' ||
+            $email === '' ||
+            $password === '' ||
+            $confirmPassword === ''
         ) {
-            throw new Exception("Please fill in all required fields.");
+            throw new Exception("Please complete all account details.");
+        }
+
+        if (strlen($username) > 100) {
+            throw new Exception("Username cannot exceed 100 characters.");
         }
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new Exception("Please enter a valid email address.");
         }
 
+        if (strlen($password) < 8) {
+            throw new Exception("Password must contain at least 8 characters.");
+        }
+
+        if ($password !== $confirmPassword) {
+            throw new Exception("Passwords do not match.");
+        }
+
+        // Validate pharmacy details
+        if (
+            $name === '' ||
+            $registrationNo === '' ||
+            $panNo === '' ||
+            $phone === '' ||
+            $province === '' ||
+            $district === '' ||
+            $municipality === '' ||
+            $ward < 1 ||
+            $ward > 255
+        ) {
+            throw new Exception("Please fill in all required pharmacy fields.");
+        }
+
+        if (!preg_match('/^[0-9]{9}$/', $panNo)) {
+            throw new Exception("PAN number must contain exactly 9 digits.");
+        }
+
         if (!preg_match('/^[0-9+\-\s]{7,15}$/', $phone)) {
             throw new Exception("Please enter a valid phone number.");
         }
 
+        // Get Pharmacist role
+        $roleStmt = $conn->prepare("
+            SELECT id
+            FROM roles
+            WHERE role_name = 'Pharmacist'
+              AND status = 'active'
+            LIMIT 1
+        ");
+        $roleStmt->execute();
+        $role = $roleStmt->get_result()->fetch_assoc();
+        $roleStmt->close();
+
+        if (!$role) {
+            throw new Exception("Pharmacist role is not available.");
+        }
+
+        $roleId = (int) $role['id'];
+
         // Upload required documents
-        $registrationPath = uploadFile(
+        $registrationPath = uploadPharmacyFile(
             $_FILES['registration_certificate'] ?? null,
             $uploadFolders['registration'],
             $allowedDocuments,
             $projectRoot
         );
-
         $uploadedFiles[] = $projectRoot . '/' . $registrationPath;
 
-        $panPath = uploadFile(
+        $panPath = uploadPharmacyFile(
             $_FILES['pan_certificate'] ?? null,
             $uploadFolders['pan'],
             $allowedDocuments,
             $projectRoot
         );
-
         $uploadedFiles[] = $projectRoot . '/' . $panPath;
 
-        $licensePath = uploadFile(
+        $licensePath = uploadPharmacyFile(
             $_FILES['pharmacy_license'] ?? null,
             $uploadFolders['license'],
             $allowedDocuments,
             $projectRoot
         );
-
         $uploadedFiles[] = $projectRoot . '/' . $licensePath;
 
         // Optional pharmacy logo
@@ -163,7 +178,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             isset($_FILES['logo']) &&
             $_FILES['logo']['error'] !== UPLOAD_ERR_NO_FILE
         ) {
-            $logoPath = uploadFile(
+            $logoPath = uploadPharmacyFile(
                 $_FILES['logo'],
                 $uploadFolders['logo'],
                 [
@@ -177,12 +192,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $uploadedFiles[] = $projectRoot . '/' . $logoPath;
         }
 
-        // Start database transaction
+        // Hash password for sign_in.php password_verify()
+        $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+
+        // Start transaction
         $conn->begin_transaction();
         $transactionStarted = true;
 
-        // Insert pharmacy information
-        $stmt = $conn->prepare("
+        // Create user account
+        $userStmt = $conn->prepare("
+            INSERT INTO users
+                (name, phone, email, password, status, role_id)
+            VALUES (?, ?, ?, ?, 'active', ?)
+        ");
+
+        $userStmt->bind_param(
+            "ssssi",
+            $username,
+            $phone,
+            $email,
+            $hashedPassword,
+            $roleId
+        );
+
+        $userStmt->execute();
+        $userId = $conn->insert_id;
+        $userStmt->close();
+
+        // Create pharmacy record
+        $pharmacyStmt = $conn->prepare("
             INSERT INTO pharmacies
             (
                 name,
@@ -203,29 +241,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
         ");
 
-        $stmt->bind_param(
+        $pharmacyStmt->bind_param(
             "ssssssssissii",
             $name,
-            $registration_no,
+            $registrationNo,
             $email,
             $phone,
-            $pan_no,
+            $panNo,
             $province,
             $district,
             $municipality,
             $ward,
             $street,
             $logoPath,
-            $user_id,
-            $user_id
+            $userId,
+            $userId
         );
 
-        $stmt->execute();
+        $pharmacyStmt->execute();
+        $pharmacyId = $conn->insert_id;
+        $pharmacyStmt->close();
 
-        $pharmacy_id = $conn->insert_id;
-        $stmt->close();
-
-        // Insert pharmacy documents
+        // Save pharmacy documents as pending
         $docStmt = $conn->prepare("
             INSERT INTO business_documents
             (
@@ -240,7 +277,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $docStmt->bind_param(
             "isss",
-            $pharmacy_id,
+            $pharmacyId,
             $registrationPath,
             $panPath,
             $licensePath
@@ -249,14 +286,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $docStmt->execute();
         $docStmt->close();
 
-        // Commit transaction
+        // Commit all database records
         $conn->commit();
         $transactionStarted = false;
 
-        $_SESSION['success'] =
-            "Pharmacy registration submitted successfully.";
+        // Notify admin only after successful registration
+        try {
+            notifyAdmin(
+                $conn,
+                'new_pharmacy',
+                'New Pharmacy Registered',
+                'A new pharmacy has registered. Please review its details and documents.',
+                'pharmacy',
+                $pharmacyId
+            );
+        } catch (Throwable $notificationError) {
+            error_log($notificationError->getMessage());
+        }
 
-        header("Location: index.php");
+        // Log in the newly registered user so pending page can identify them
+        $_SESSION['user_id'] = $userId;
+        $_SESSION['user_email'] = $email;
+        $_SESSION['user_role'] = 'Pharmacist';
+        $_SESSION['success'] = "Pharmacy registration submitted successfully. Please wait for admin verification.";
+
+        header("Location: ../layouts/common/pending");
         exit();
 
     } catch (Throwable $e) {
@@ -265,7 +319,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $conn->rollback();
         }
 
-        // Remove uploaded files if database insertion fails
+        // Delete uploaded files if database registration fails
         foreach ($uploadedFiles as $filePath) {
             if (file_exists($filePath)) {
                 unlink($filePath);
@@ -275,8 +329,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($e instanceof mysqli_sql_exception) {
 
             if ($e->getCode() == 1062) {
-                $error = "Pharmacy registration number, email, phone or PAN number already exists.";
+                $error = "Username, email, phone, registration number or PAN number already exists.";
             } else {
+                error_log($e->getMessage());
                 $error = "Database error. Please try again.";
             }
 
@@ -285,22 +340,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-notifyAdmin(
-    $conn,
-    'new_pharmacy',
-    'New Pharmacy & User Registered',
-    'A new user account and pharmacy have been registered on Pharmalyze. Please review the user details, pharmacy information, and uploaded documents for verification.'
-);
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
-
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Add Pharmacy | Pharmalyze</title>
 
     <style>
@@ -316,18 +363,16 @@ notifyAdmin(
             font-family: Arial, sans-serif;
         }
 
-        /* Form Container */
         .container {
             width: 100%;
-            max-width: 750px;
+            max-width: 950px;
             margin: 0 auto;
             padding: 30px;
-            background: #ffffff;
+            background: #fff;
             border-radius: 10px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, .06);
         }
 
-        /* Heading */
         h2 {
             font-size: 25px;
             color: #222;
@@ -341,19 +386,16 @@ notifyAdmin(
             margin-bottom: 25px;
         }
 
-        /* Section Titles */
         .section-title {
-            margin-top: 25px;
-            margin-bottom: 18px;
+            margin: 25px 0 18px;
             font-size: 17px;
             font-weight: 600;
             color: #00B894;
         }
 
-        /* Two Column Layout */
         .grid {
             display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 18px;
             margin-bottom: 18px;
         }
@@ -361,14 +403,13 @@ notifyAdmin(
         .input-group {
             display: flex;
             flex-direction: column;
-            min-width: 0;
+            min-width: 218px;
         }
 
         .input-group.full {
-            grid-column: 1 / -1;
+            grid-column: 1 / -4;
         }
 
-        /* Labels */
         label {
             display: block;
             font-size: 14px;
@@ -381,7 +422,6 @@ notifyAdmin(
             color: #e74c3c;
         }
 
-        /* Inputs and Select */
         input,
         select {
             width: 100%;
@@ -393,16 +433,14 @@ notifyAdmin(
             border: 1px solid #dcdfe3;
             border-radius: 6px;
             outline: none;
-            transition: 0.2s ease;
         }
 
         input:focus,
         select:focus {
             border-color: #00B894;
-            box-shadow: 0 0 0 3px rgba(0, 184, 148, 0.12);
+            box-shadow: 0 0 0 3px rgba(0, 184, 148, .12);
         }
 
-        /* File Inputs */
         input[type="file"] {
             height: auto;
             min-height: 43px;
@@ -422,10 +460,6 @@ notifyAdmin(
             cursor: pointer;
         }
 
-        input[type="file"]::file-selector-button:hover {
-            background: #d0f1e8;
-        }
-
         .file-note {
             display: block;
             font-size: 12px;
@@ -434,14 +468,12 @@ notifyAdmin(
             line-height: 1.5;
         }
 
-        /* Divider */
         .section-divider {
             border: none;
             border-top: 1px solid #eee;
             margin: 25px 0;
         }
 
-        /* Error */
         .error {
             padding: 11px 13px;
             margin-bottom: 18px;
@@ -452,7 +484,6 @@ notifyAdmin(
             line-height: 1.5;
         }
 
-        /* Submit Button */
         button {
             width: 100%;
             padding: 13px;
@@ -464,20 +495,13 @@ notifyAdmin(
             font-size: 15px;
             font-weight: 600;
             cursor: pointer;
-            transition: 0.2s ease;
         }
 
         button:hover {
             background: #009B7D;
         }
 
-        button:active {
-            transform: scale(0.99);
-        }
-
-        /* Responsive */
         @media screen and (max-width: 600px) {
-
             body {
                 padding: 15px 10px;
             }
@@ -498,110 +522,97 @@ notifyAdmin(
             .input-group.full {
                 grid-column: auto;
             }
-
-            .section-title {
-                font-size: 16px;
-            }
         }
     </style>
-
 </head>
 
 <body>
-
     <div class="container">
 
-        <h2>Add Pharmacy Information</h2>
+        <h2>Pharmacy Registration</h2>
 
         <p class="description">
-            Complete your pharmacy information and upload the required
+            Create your account, complete your pharmacy information and upload the required
             documents for admin verification.
         </p>
 
-        <?php if (!empty($error)): ?>
-            <div class="error">
-                <?= htmlspecialchars($error) ?>
-            </div>
+        <?php if ($error !== ''): ?>
+            <div class="error"><?= htmlspecialchars($error) ?></div>
         <?php endif; ?>
 
         <form method="POST" enctype="multipart/form-data">
 
-            <!-- Pharmacy Information -->
+            <div class="section-title">Account Information</div>
+
+            <div class="grid">
+                <div class="input-group">
+                    <label>Username <span class="required">*</span></label>
+                    <input type="text" name="username" maxlength="100" required
+                        value="<?= htmlspecialchars($_POST['username'] ?? '') ?>">
+                </div>
+
+                <div class="input-group">
+                    <label>Email Address <span class="required">*</span></label>
+                    <input type="email" name="email" required value="<?= htmlspecialchars($_POST['email'] ?? '') ?>">
+                </div>
+
+                <div class="input-group">
+                    <label>Password <span class="required">*</span></label>
+                    <input type="password" name="password" minlength="8" required>
+                </div>
+
+                <div class="input-group">
+                    <label>Confirm Password <span class="required">*</span></label>
+                    <input type="password" name="confirm_password" minlength="8" required>
+                </div>
+            </div>
+
+            <hr class="section-divider">
+
             <div class="section-title">Pharmacy Information</div>
 
             <div class="grid">
-
                 <div class="input-group">
-                    <label>
-                        Pharmacy Name <span class="required">*</span>
-                    </label>
-
+                    <label>Pharmacy Name <span class="required">*</span></label>
                     <input type="text" name="pharmacy_name" required
                         value="<?= htmlspecialchars($_POST['pharmacy_name'] ?? '') ?>">
                 </div>
 
                 <div class="input-group">
-                    <label>
-                        Registration Number <span class="required">*</span>
-                    </label>
-
+                    <label>Registration Number <span class="required">*</span></label>
                     <input type="text" name="registration_number" required
                         value="<?= htmlspecialchars($_POST['registration_number'] ?? '') ?>">
                 </div>
 
                 <div class="input-group">
-                    <label>
-                        Company Email <span class="required">*</span>
-                    </label>
-
-                    <input type="email" name="email" required value="<?= htmlspecialchars($_POST['email'] ?? '') ?>">
-                </div>
-
-                <div class="input-group">
-                    <label>
-                        Phone Number <span class="required">*</span>
-                    </label>
-
+                    <label>Phone Number <span class="required">*</span></label>
                     <input type="tel" name="phone" maxlength="15" required
                         value="<?= htmlspecialchars($_POST['phone'] ?? '') ?>">
                 </div>
 
                 <div class="input-group">
-                    <label>
-                        PAN / VAT Number <span class="required">*</span>
-                    </label>
-
-                    <input type="text" name="pan_no" id="pan_no" maxlength="9" minlength="9" pattern="[0-9]{9}"
-                        inputmode="numeric" placeholder="Enter PAN number" required>
+                    <label>PAN Number <span class="required">*</span></label>
+                    <input type="text" name="pan_no" maxlength="9" minlength="9" pattern="[0-9]{9}" inputmode="numeric"
+                        placeholder="Enter 9-digit PAN number" required
+                        value="<?= htmlspecialchars($_POST['pan_no'] ?? '') ?>">
                 </div>
 
-                <div class="input-group">
+                <div class="input-group full">
                     <label>Pharmacy Logo (Optional)</label>
-
                     <input type="file" name="logo" accept=".jpg,.jpeg,.png">
-
-                    <small class="file-note">
-                        JPG or PNG. Maximum 2 MB.
-                    </small>
+                    <small class="file-note">JPG or PNG. Maximum 2 MB.</small>
                 </div>
-
             </div>
 
             <hr class="section-divider">
 
-            <!-- Address Information -->
             <div class="section-title">Pharmacy Address</div>
 
             <div class="grid">
-
                 <div class="input-group">
-                    <label>
-                        Province <span class="required">*</span>
-                    </label>
-
+                    <label>Province <span class="required">*</span></label>
                     <select name="province" required>
                         <option value="">Select Province</option>
-
                         <?php
                         $provinces = [
                             "Koshi Province",
@@ -612,110 +623,67 @@ notifyAdmin(
                             "Karnali Province",
                             "Sudurpashchim Province"
                         ];
-
                         foreach ($provinces as $p):
                             ?>
-
                             <option value="<?= htmlspecialchars($p) ?>" <?= (($_POST['province'] ?? '') === $p) ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($p) ?>
                             </option>
-
                         <?php endforeach; ?>
-
                     </select>
                 </div>
 
                 <div class="input-group">
-                    <label>
-                        District <span class="required">*</span>
-                    </label>
-
+                    <label>District <span class="required">*</span></label>
                     <input type="text" name="district" required
                         value="<?= htmlspecialchars($_POST['district'] ?? '') ?>">
                 </div>
 
                 <div class="input-group">
-                    <label>
-                        Municipality <span class="required">*</span>
-                    </label>
-
+                    <label>Municipality <span class="required">*</span></label>
                     <input type="text" name="municipality" required
                         value="<?= htmlspecialchars($_POST['municipality'] ?? '') ?>">
                 </div>
 
                 <div class="input-group">
-                    <label>
-                        Ward Number <span class="required">*</span>
-                    </label>
-
+                    <label>Ward Number <span class="required">*</span></label>
                     <input type="number" name="ward" min="1" max="255" required
                         value="<?= htmlspecialchars($_POST['ward'] ?? '') ?>">
                 </div>
 
                 <div class="input-group full">
                     <label>Street / Tole</label>
-
                     <input type="text" name="address" value="<?= htmlspecialchars($_POST['address'] ?? '') ?>">
                 </div>
-
             </div>
 
             <hr class="section-divider">
 
-            <!-- Required Documents -->
             <div class="section-title">Required Documents</div>
 
             <div class="grid">
-
                 <div class="input-group">
-                    <label>
-                        Pharmacy Registration Certificate
-                        <span class="required">*</span>
-                    </label>
-
+                    <label>Pharmacy Registration Certificate <span class="required">*</span></label>
                     <input type="file" name="registration_certificate" accept=".pdf,.jpg,.jpeg,.png" required>
-
-                    <small class="file-note">
-                        PDF, JPG or PNG. Maximum 5 MB.
-                    </small>
+                    <small class="file-note">PDF, JPG or PNG. Maximum 5 MB.</small>
                 </div>
 
                 <div class="input-group">
-                    <label>
-                        PAN Certificate
-                        <span class="required">*</span>
-                    </label>
-
+                    <label>PAN Certificate <span class="required">*</span></label>
                     <input type="file" name="pan_certificate" accept=".pdf,.jpg,.jpeg,.png" required>
-
-                    <small class="file-note">
-                        PDF, JPG or PNG. Maximum 5 MB.
-                    </small>
+                    <small class="file-note">PDF, JPG or PNG. Maximum 5 MB.</small>
                 </div>
 
-                <div class="input-group full">
-                    <label>
-                        Pharmacy Operating License
-                        <span class="required">*</span>
-                    </label>
-
+                <div class="input-group">
+                    <label>Pharmacy Operating License <span class="required">*</span></label>
                     <input type="file" name="pharmacy_license" accept=".pdf,.jpg,.jpeg,.png" required>
-
-                    <small class="file-note">
-                        PDF, JPG or PNG. Maximum 5 MB.
-                    </small>
+                    <small class="file-note">PDF, JPG or PNG. Maximum 5 MB.</small>
                 </div>
-
             </div>
 
-            <button type="submit">
-                Submit for Verification
-            </button>
+            <button type="submit">Submit for Verification</button>
 
         </form>
-
     </div>
-
 </body>
 
 </html>
