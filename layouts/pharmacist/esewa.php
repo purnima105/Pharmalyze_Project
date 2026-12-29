@@ -1,50 +1,30 @@
 <?php
-
 session_start();
 require_once __DIR__ . '/../../config/conn.php';
-/*
-|--------------------------------------------------------------------------
-| LOGIN CHECK
-|--------------------------------------------------------------------------
-*/
-
+/*LOGIN CHECK*/
 if (!isset($_SESSION['user_id'])) {
-    header("Location: ../../login.php");
+    header("Location: ../../sign_in");
     exit;
 }
 
 $user_id = (int) $_SESSION['user_id'];
 
-/*
-|--------------------------------------------------------------------------
-| PHARMACIST CHECK
-|--------------------------------------------------------------------------
-*/
+/* PHARMACIST CHECK*/
 
 if (
     !isset($_SESSION['user_role']) ||
     strtolower($_SESSION['user_role']) !== 'pharmacist'
 ) {
-    header("Location: ../dashboard.php");
+    header("Location: ../dashboard");
     exit;
 }
 
-/*
-|--------------------------------------------------------------------------
-| DATABASE CHECK
-|--------------------------------------------------------------------------
-*/
-
+/* DATABASE CHECK*/
 if (!isset($conn) || !$conn) {
     die("Database connection failed.");
 }
 
-/*
-|--------------------------------------------------------------------------
-| GET ORDER ID
-|--------------------------------------------------------------------------
-*/
-
+/*GET ORDER ID*/
 $order_id = isset($_GET['order_id'])
     ? (int) $_GET['order_id']
     : 0;
@@ -52,15 +32,6 @@ $order_id = isset($_GET['order_id'])
 if ($order_id <= 0) {
     die("Invalid order ID.");
 }
-
-/*
-|--------------------------------------------------------------------------
-| GET PHARMACY
-|--------------------------------------------------------------------------
-|
-| orders.p_id = pharmacies.id
-|
-*/
 
 $stmt = $conn->prepare("
     SELECT id
@@ -72,23 +43,16 @@ $stmt = $conn->prepare("
 
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
-
 $result = $stmt->get_result();
 $pharmacy = $result->fetch_assoc();
-
 $stmt->close();
 
 if (!$pharmacy) {
     die("No active pharmacy is associated with this account.");
 }
-
 $pharmacy_id = (int) $pharmacy['id'];
 
-/*
-|--------------------------------------------------------------------------
-| GET ORDER
-|--------------------------------------------------------------------------
-*/
+/* GET ORDER*/
 
 $stmt = $conn->prepare("
     SELECT
@@ -183,21 +147,15 @@ if ($total_amount <= 0) {
     die("Invalid order amount.");
 }
 
-/*
-|--------------------------------------------------------------------------
-| ESEWA CONFIGURATION
-|--------------------------------------------------------------------------
-*/
+/*ESEWA CONFIGURATION*/
 
 $product_code = 'EPAYTEST';
-
 $secret_key = '8gBm/:&EnhH.1/q';
-
 $transaction_uuid =
     'ORDER-' .
     $order_id .
     '-' .
-    time();
+    bin2hex(random_bytes(8));
 
 $signed_field_names =
     'total_amount,transaction_uuid,product_code';
@@ -208,7 +166,7 @@ $message =
     ',transaction_uuid=' .
     $transaction_uuid .
     ',product_code=' .
-    $product_code;
+    $product_code;  
 
 $signature = base64_encode(
     hash_hmac(
@@ -220,9 +178,7 @@ $signature = base64_encode(
 );
 
 /*
-|--------------------------------------------------------------------------
-| STORE TRANSACTION UUID
------------------------------------------------------------------------
+STORE TRANSACTION UUID
 */
 
 $stmt = $conn->prepare("
@@ -246,22 +202,16 @@ $stmt->bind_param(
 $stmt->execute();
 $stmt->close();
 
-/*
-|--------------------------------------------------------------------------
-| ESEWA UAT PAYMENT FORM
-|--------------------------------------------------------------------------
-*/
+/*ESEWA UAT PAYMENT FORM*/
 
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Redirecting to eSewa | Pharmalyze</title>
     <style>
         * {
@@ -269,6 +219,7 @@ $stmt->close();
             padding: 0;
             box-sizing: border-box;
         }
+
         body {
             font-family: Arial, Helvetica, sans-serif;
             background: #f5f7f9;
@@ -277,6 +228,7 @@ $stmt->close();
             align-items: center;
             justify-content: center;
         }
+
         .box {
             background: #ffffff;
             width: 420px;
@@ -333,123 +285,44 @@ $stmt->close();
                 transform: rotate(360deg);
             }
         }
-
     </style>
-
 </head>
-
 <body>
+    <div class="box">
+        <div class="icon">
+            ₹
+        </div>
+        <h2>Connecting to eSewa</h2>
+        <p>
+            You are being redirected to eSewa
+            to complete your payment.
+        </p>
+        <div class="amount">
+            NPR <?= number_format($total_amount, 2) ?>
+        </div>
+        <div class="loader"></div>
+        <!-- ESEWA PAYMENT FORM    -->
 
-<div class="box">
-
-    <div class="icon">
-        ₹
+        <form id="esewaForm" action="https://rc-epay.esewa.com.np/api/epay/main/v2/form" method="POST">
+            <input type="hidden" name="amount" value="<?= number_format($total_amount, 2, '.', '') ?>">
+            <input type="hidden" name="tax_amount" value="0">
+            <input type="hidden" name="total_amount" value="<?= number_format($total_amount, 2, '.', '') ?>">
+            <input type="hidden" name="transaction_uuid" value="<?= htmlspecialchars($transaction_uuid) ?>">
+            <input type="hidden" name="product_code" value="<?= htmlspecialchars($product_code) ?>">
+            <input type="hidden" name="product_service_charge" value="0">
+            <input type="hidden" name="product_delivery_charge" value="0">
+            <input type="hidden" name="success_url"
+                value="http://localhost/Pharmalyze/layouts/pharmacist/esewa_success">
+            <input type="hidden" name="failure_url"
+                value="http://localhost/Pharmalyze/layouts/pharmacist/esewa_failure">
+            <input type="hidden" name="signed_field_names" value="<?= htmlspecialchars($signed_field_names) ?>">
+            <input type="hidden" name="signature" value="<?= htmlspecialchars($signature) ?>">
+        </form>
     </div>
 
-    <h2>Connecting to eSewa</h2>
-
-    <p>
-        You are being redirected to eSewa
-        to complete your payment.
-    </p>
-
-    <div class="amount">
-        NPR <?= number_format($total_amount, 2) ?>
-    </div>
-
-    <div class="loader"></div>
-
-    <!--
-    |--------------------------------------------------------------------------
-    | ESEWA PAYMENT FORM
-    |--------------------------------------------------------------------------
-    -->
-
-    <form
-        id="esewaForm"
-        action="https://rc-epay.esewa.com.np/api/epay/main/v2/form"
-        method="POST"
-    >
-
-        <input
-            type="hidden"
-            name="amount"
-            value="<?= number_format($total_amount, 2, '.', '') ?>"
-        >
-
-        <input
-            type="hidden"
-            name="tax_amount"
-            value="0"
-        >
-
-        <input
-            type="hidden"
-            name="total_amount"
-            value="<?= number_format($total_amount, 2, '.', '') ?>"
-        >
-
-        <input
-            type="hidden"
-            name="transaction_uuid"
-            value="<?= htmlspecialchars($transaction_uuid) ?>"
-        >
-
-        <input
-            type="hidden"
-            name="product_code"
-            value="<?= htmlspecialchars($product_code) ?>"
-        >
-
-        <input
-            type="hidden"
-            name="product_service_charge"
-            value="0"
-        >
-
-        <input
-            type="hidden"
-            name="product_delivery_charge"
-            value="0"
-        >
-
-        <input
-            type="hidden"
-            name="success_url"
-            value="http://localhost/Pharmalyze/layouts/pharmacist/esewa_success.php"
-        >
-
-        <input
-            type="hidden"
-            name="failure_url"
-            value="http://localhost/Pharmalyze/layouts/pharmacist/esewa_failure.php"
-        >
-
-        <input
-            type="hidden"
-            name="signed_field_names"
-            value="<?= htmlspecialchars($signed_field_names) ?>"
-        >
-
-        <input
-            type="hidden"
-            name="signature"
-            value="<?= htmlspecialchars($signature) ?>"
-        >
-    </form>
-</div>
-<script>
-
-    /*
-    |--------------------------------------------------------------------------
-    | AUTOMATICALLY SUBMIT TO ESEWA
-    |--------------------------------------------------------------------------
-    */
-
-    document.getElementById('esewaForm').submit();
-
-</script>
-
+    <script>
+        /* AUTOMATICALLY SUBMIT TO ESEWA */
+        document.getElementById('esewaForm').submit();
+    </script>
 </body>
-
 </html>

@@ -549,7 +549,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     .container {
         width: calc(100% - 245px);
-        margin: 0 10rem;
+        margin: 0 4rem;
         padding: 35px 40px 50px;
         min-height: 100vh;
         background: var(--background);
@@ -558,7 +558,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     .container>.title,
     .container>form {
         width: 100%;
-        max-width: 1000px;
+        min-width: 1090px;
         margin-left: auto;
         margin-right: auto;
     }
@@ -593,7 +593,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     .grid {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         column-gap: 22px;
         row-gap: 19px;
     }

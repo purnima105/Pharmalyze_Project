@@ -57,8 +57,8 @@
                 <span class="nav-text">Reports</span>
             </a>
 
-            <a href="<?= $basePath ?>setting.php"
-                class="sidebar-link <?= $currentPage == 'settings' ? 'active' : '' ?>">
+            <a href="<?= $basePath ?>setting"
+                class="sidebar-link <?= $currentPage == 'setting' ? 'active' : '' ?>">
                 <span class="nav-icon">
                     <i class="fa-solid fa-gear"></i>
                 </span>

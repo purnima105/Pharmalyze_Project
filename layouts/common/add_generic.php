@@ -40,7 +40,7 @@ $generics = mysqli_query($conn, "SELECT id, name, status, created_at FROM generi
 <style>
 
 .medicine-page {
-    margin: 40px 16rem;
+    margin: 32px 16rem;
     padding: 22px 25px;
     min-height: calc(70vh - 70px);
     background: #edf1f5;

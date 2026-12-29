@@ -49,7 +49,7 @@ $userStmt->close();
 
 if (!$user) {
     session_destroy();
-    header("Location: ../../login.php");
+    header("Location: ../../sign_in");
     exit;
 }
 
@@ -142,11 +142,6 @@ if (
         : 0;
 
     if ($item_id > 0) {
-
-        /*
-         * Make sure this item belongs to the current
-         * pharmacy's in-cart order.
-         */
         $deleteStmt = $conn->prepare("
             DELETE oi
             FROM orders_items oi
@@ -244,7 +239,7 @@ if (
         $cleanupOrderStmt->close();
     }
 
-    header("Location: purchase_cart.php");
+    header("Location: purchase_cart");
     exit;
 }
 
@@ -285,7 +280,7 @@ if (
     $clearStmt->execute();
     $clearStmt->close();
 
-    header("Location: purchase_cart.php");
+    header("Location: purchase_cart");
     exit;
 }
 
@@ -317,15 +312,14 @@ if (
         $supplier_id <= 0 ||
         $batch_id <= 0 ||
         $quantity <= 0
-    ) {
-        header("Location: purchase.php");
+    ) 
+    {
+        header("Location: purchase");
         exit;
     }
 
 
-    /* =====================================================
-       VERIFY SUPPLIER + BATCH
-    ===================================================== */
+    /* VERIFY SUPPLIER + BATCH */
 
     
 $itemStmt = $conn->prepare("
@@ -333,32 +327,25 @@ $itemStmt = $conn->prepare("
         sm.sm_id,
         sm.s_id AS supplier_id,
         sm.batch_id,
-
         sc.name AS supplier_name,
         sc.status AS supplier_status,
-
         b.batch_number,
         b.mfg_date,
         b.expiry_date,
         b.cost_price,
         b.selling_price,
         b.quantity AS available_quantity,
-
         m.id AS medicine_id,
         gn.name AS generic_name,
         bn.name AS brand_name,
         m.strength,
         m.pack_size_per_strip,
         m.status AS medicine_status
-
     FROM supplier_medicine sm
-
     INNER JOIN supply_companies sc
         ON sc.id = sm.s_id
-
     INNER JOIN batches b
         ON b.id = sm.batch_id
-
     INNER JOIN medicines m
         ON m.id = b.medicine_id
 
@@ -402,7 +389,7 @@ $itemStmt = $conn->prepare("
 
 
     if (!$item) {
-        header("Location: purchase.php");
+        header("Location: purchase");
         exit;
     }
 
@@ -416,7 +403,7 @@ $itemStmt = $conn->prepare("
     ===================================================== */
 
     if ($availableQuantity <= 0) {
-        header("Location: purchase.php");
+        header("Location: purchase");
         exit;
     }
 
@@ -742,7 +729,7 @@ $itemStmt = $conn->prepare("
     }
 
 
-    header("Location: purchase_cart.php");
+    header("Location: purchase_cart");
     exit;
 }
 
@@ -767,7 +754,7 @@ if (
 
 
     if ($item_id <= 0) {
-        header("Location: purchase_cart.php");
+        header("Location: purchase_cart");
         exit;
     }
 
@@ -810,7 +797,7 @@ if (
         $deleteStmt->execute();
         $deleteStmt->close();
 
-        header("Location: purchase_cart.php");
+        header("Location: purchase_cart");
         exit;
     }
 
@@ -876,7 +863,7 @@ if (
 
 
     if (!$stockData) {
-        header("Location: purchase_cart.php");
+        header("Location: purchase_cart");
         exit;
     }
 
@@ -914,7 +901,7 @@ if (
             $deleteStmt->close();
         }
 
-        header("Location: purchase_cart.php");
+        header("Location: purchase_cart");
         exit;
     }
 
@@ -970,7 +957,7 @@ if (
     $updateStmt->close();
 
 
-    header("Location: purchase_cart.php");
+    header("Location: purchase_cart");
     exit;
 }
 
@@ -1072,19 +1059,7 @@ if ($order_id > 0) {
     $cartStmt->close();
 }
 
-
-/* =========================================================
-   REFRESH CART DATA / VALIDATE STOCK
-========================================================= */
-
-/*
- * We don't store medicine information in session anymore.
- * Every page load gets the latest information directly
- * from the database.
- *
- * If stock has fallen below the cart quantity, the displayed
- * quantity is temporarily limited to available stock.
- */
+//    REFRESH CART DATA / VALIDATE STOCK
 
 foreach ($cartItems as &$cartItem) {
 
@@ -1521,7 +1496,7 @@ include __DIR__ . "/partials/header.php";
         </div>
 
         <a
-            href="purchase.php"
+            href="purchase"
             class="back-button"
         >
             <i class="fa-solid fa-arrow-left"></i>
@@ -1547,7 +1522,7 @@ include __DIR__ . "/partials/header.php";
             </p>
 
             <a
-                href="purchase.php"
+                href="purchase"
                 class="browse-btn"
             >
                 <!-- <i class="fa-solid fa-pills"></i> -->

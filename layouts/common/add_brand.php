@@ -52,7 +52,7 @@ $brands = mysqli_query($conn, "SELECT id, name, status, created_at FROM brand_na
 <style>
 
 .medicine-page {
-    margin: 40px 16rem;
+    margin: 32px 16rem;
     padding: 22px 25px;
     min-height: calc(70vh - 70px);
     background: #f8fafc;

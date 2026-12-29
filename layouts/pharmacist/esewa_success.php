@@ -1,103 +1,56 @@
-```php
 <?php
-
 session_start();
-
 require_once __DIR__ . '/../../config/conn.php';
 
-/*
-|--------------------------------------------------------------------------
-| LOGIN CHECK
-|--------------------------------------------------------------------------
-*/
 
 if (!isset($_SESSION['user_id'])) {
-    header("Location: ../../login.php");
+    header("Location: ../../sign_in");
     exit;
 }
 
 $user_id = (int) $_SESSION['user_id'];
 
 /*
-|--------------------------------------------------------------------------
-| PHARMACIST CHECK
-|--------------------------------------------------------------------------
+PHARMACIST CHECK
 */
 
 if (
     !isset($_SESSION['user_role']) ||
     strtolower($_SESSION['user_role']) !== 'pharmacist'
 ) {
-    header("Location: ../dashboard.php");
+    header("Location: ../dashboard");
     exit;
 }
-
-/*
-|--------------------------------------------------------------------------
-| DATABASE CHECK
-|--------------------------------------------------------------------------
-*/
 
 if (!isset($conn) || !$conn) {
     die("Database connection failed.");
 }
 
-/*
-|--------------------------------------------------------------------------
-| ESEWA CONFIGURATION
-|--------------------------------------------------------------------------
-*/
+/*Esewa configuration*/
 
 $product_code = 'EPAYTEST';
-
 $secret_key = '8gBm/:&EnhH.1/q';
-
-/*
-|--------------------------------------------------------------------------
-| GET ESEWA RESPONSE
-|--------------------------------------------------------------------------
-|
-| eSewa sends the successful response as a Base64 encoded
-| "data" parameter.
-|
-|--------------------------------------------------------------------------
-*/
-
 $encoded_data = $_GET['data'] ?? '';
 
 if (empty($encoded_data)) {
     die("No payment response was received from eSewa.");
 }
 
-/*
-|--------------------------------------------------------------------------
-| DECODE ESEWA RESPONSE
-|--------------------------------------------------------------------------
-*/
+/*DECODE ESEWA RESPONSE*/
 
 $decoded_data = base64_decode($encoded_data, true);
-
 if ($decoded_data === false) {
     die("Invalid eSewa response.");
 }
 
-/*
-|--------------------------------------------------------------------------
-| CONVERT JSON TO ARRAY
-|--------------------------------------------------------------------------
-*/
+/*CONVERT JSON TO ARRAY*/
 
 $response = json_decode($decoded_data, true);
-
 if (!is_array($response)) {
     die("Invalid payment response format.");
 }
 
-/*
-|--------------------------------------------------------------------------
-| CHECK REQUIRED RESPONSE FIELDS
-|--------------------------------------------------------------------------
-*/
+/*CHECK REQUIRED RESPONSE FIELDS*/
 
 $required_fields = [
     'status',
@@ -110,9 +63,7 @@ $required_fields = [
 ];
 
 foreach ($required_fields as $field) {
-
     if (!isset($response[$field])) {
-
         die(
             "Invalid eSewa response. Missing field: " .
             htmlspecialchars($field)
@@ -120,11 +71,7 @@ foreach ($required_fields as $field) {
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| RESPONSE VALUES
-|--------------------------------------------------------------------------
-*/
+/*RESPONSE VALUES*/
 
 $payment_status       = $response['status'];
 $transaction_code     = $response['transaction_code'];
@@ -134,11 +81,7 @@ $returned_product     = $response['product_code'];
 $signed_field_names   = $response['signed_field_names'];
 $returned_signature   = $response['signature'];
 
-/*
-|--------------------------------------------------------------------------
-| ONLY ACCEPT COMPLETE
-|--------------------------------------------------------------------------
-*/
+/*ONLY ACCEPT COMPLETE*/
 
 if ($payment_status !== 'COMPLETE') {
 
@@ -149,30 +92,13 @@ if ($payment_status !== 'COMPLETE') {
     exit;
 }
 
-/*
-|--------------------------------------------------------------------------
-| VERIFY PRODUCT CODE
-|--------------------------------------------------------------------------
-*/
+/*VERIFY PRODUCT CODE*/
 
 if ($returned_product !== $product_code) {
     die("Invalid eSewa product code.");
 }
 
-/*
-|--------------------------------------------------------------------------
-| VERIFY RESPONSE SIGNATURE
-|--------------------------------------------------------------------------
-|
-| eSewa sends signed_field_names such as:
-|
-| transaction_code,status,total_amount,
-| transaction_uuid,product_code,signed_field_names
-|
-| We rebuild the exact message using those fields.
-|
-|--------------------------------------------------------------------------
-*/
+/*VERIFY RESPONSE SIGNATURE*/
 
 $signed_fields = explode(',', $signed_field_names);
 
@@ -199,11 +125,7 @@ $signature_message = implode(
     $signature_message_parts
 );
 
-/*
-|--------------------------------------------------------------------------
-| GENERATE EXPECTED SIGNATURE
-|--------------------------------------------------------------------------
-*/
+/* GENERATE EXPECTED SIGNATURE*/
 
 $expected_signature = base64_encode(
     hash_hmac(
@@ -214,11 +136,7 @@ $expected_signature = base64_encode(
     )
 );
 
-/*
-|--------------------------------------------------------------------------
-| COMPARE SIGNATURES
-|--------------------------------------------------------------------------
-*/
+/*COMPARE SIGNATURES*/
 
 if (!hash_equals(
     $expected_signature,
@@ -227,12 +145,6 @@ if (!hash_equals(
 
     die("eSewa payment signature verification failed.");
 }
-
-/*
-|--------------------------------------------------------------------------
-| GET PHARMACY
-|--------------------------------------------------------------------------
-*/
 
 $stmt = $conn->prepare("
     SELECT id
@@ -258,11 +170,7 @@ if (!$pharmacy) {
 
 $pharmacy_id = (int) $pharmacy['id'];
 
-/*
-|--------------------------------------------------------------------------
-| GET ORDER
-|--------------------------------------------------------------------------
-*/
+// get order
 
 $stmt = $conn->prepare("
     SELECT
@@ -302,11 +210,7 @@ $order = $result->fetch_assoc();
 
 $stmt->close();
 
-/*
-|--------------------------------------------------------------------------
-| ORDER NOT FOUND
-|--------------------------------------------------------------------------
-*/
+/* NOT FOUND*/
 
 if (!$order) {
     die("The payment order could not be found.");
@@ -314,11 +218,7 @@ if (!$order) {
 
 $order_id = (int) $order['id'];
 
-/*
-|--------------------------------------------------------------------------
-| VERIFY TRANSACTION UUID
-|--------------------------------------------------------------------------
-*/
+/*VERIFY TRANSACTION UUID*/
 
 if (
     empty($order['transaction_uuid']) ||
@@ -331,21 +231,13 @@ if (
     die("Transaction UUID verification failed.");
 }
 
-/*
-|--------------------------------------------------------------------------
-| VERIFY PAYMENT METHOD
-|--------------------------------------------------------------------------
-*/
+/* VERIFY PAYMENT METHOD*/
 
 if ($order['payment_method'] !== 'esewa') {
     die("This order is not an eSewa payment.");
 }
 
-/*
-|--------------------------------------------------------------------------
-| CALCULATE DATABASE ORDER TOTAL
-|--------------------------------------------------------------------------
-*/
+/*CALCULATE DATABASE ORDER TOTAL*/
 
 $stmt = $conn->prepare("
     SELECT

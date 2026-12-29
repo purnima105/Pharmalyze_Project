@@ -5,7 +5,7 @@ session_start();
 require_once __DIR__ . "/../../config/conn.php";
 
 if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
+    header("Location: sign_in");
     exit();
 }
 
@@ -216,7 +216,7 @@ include 'partials/header.php';
 
                     </div>
 
-                    <a href="change-password.php" class="outline-btn">
+                    <a href="change-password" class="outline-btn">
                         Change Password
                     </a>
 
@@ -235,151 +235,6 @@ include 'partials/header.php';
                     </div>
                 </div>
             </section>
-
-            <!-- NOTIFICATIONS -->
-            <section class="settings-card" id="notifications">
-
-                <div class="card-header">
-
-                    <div class="card-icon">
-                        <i class="fa-solid fa-bell"></i>
-                    </div>
-                    <div>
-                        <h2>Notifications</h2>
-                        <p>Choose which alerts you want to receive.</p>
-                    </div>
-                </div>
-
-                <div class="toggle-row">
-                    <div class="toggle-info">
-                        <div class="notification-icon">
-                            <i class="fa-solid fa-box-open"></i>
-                        </div>
-                        <div>
-                            <h3>Low Stock Alerts</h3>
-                            <p>
-                                Notify me when medicine stock reaches
-                                the minimum stock level.
-                            </p>
-                        </div>
-                    </div>
-                    <label class="switch">
-                        <input type="checkbox" checked>
-                        <span class="slider"></span>
-                    </label>
-                </div>
-
-                <div class="toggle-row">
-                    <div class="toggle-info">
-                        <div class="notification-icon">
-                            <i class="fa-solid fa-calendar-xmark"></i>
-                        </div>
-                        <div>
-                            <h3>Expiry Alerts</h3>
-                            <p>
-                                Notify me about medicines approaching
-                                their expiry date.
-                            </p>
-                        </div>
-                    </div>
-                    <label class="switch">
-                        <input type="checkbox" checked>
-                        <span class="slider"></span>
-                    </label>
-                </div>
-
-                <div class="toggle-row">
-
-                    <div class="toggle-info">
-
-                        <div class="notification-icon">
-                            <i class="fa-solid fa-cart-shopping"></i>
-                        </div>
-
-                        <div>
-
-                            <h3>Purchase Updates</h3>
-
-                            <p>
-                                Receive notifications about purchase
-                                and supplier updates.
-                            </p>
-
-                        </div>
-
-                    </div>
-
-                    <label class="switch">
-
-                        <input type="checkbox" checked>
-
-                        <span class="slider"></span>
-
-                    </label>
-
-                </div>
-
-            </section>
-
-            <!-- <div class="card-header">
-
-                <div class="card-icon">
-                    <i class="fa-solid fa-palette"></i>
-                </div>
-
-                <div>
-                    <h2>Appearance</h2>
-                    <p>Customize how Pharmalyze looks.</p>
-                </div>
-
-            </div>
-
-
-            <div class="appearance-row">
-
-                <div>
-
-                    <h3>Theme</h3>
-
-                    <p>
-                        Choose your preferred dashboard appearance.
-                    </p>
-
-                </div>
-
-
-                <div class="theme-options">
-
-                    <label class="theme-option active">
-
-                        <input type="radio" name="theme" value="light" checked>
-
-                        <span>
-                            <i class="fa-solid fa-sun"></i>
-                            Light
-                        </span>
-
-                    </label>
-
-
-                    <label class="theme-option">
-
-                        <input type="radio" name="theme" value="dark">
-
-                        <span>
-                            <i class="fa-solid fa-moon"></i>
-                            Dark
-                        </span>
-
-                    </label>
-
-                </div>
-
-            </div>
-
-            </section> -->
-
-
 
             <!-- SYSTEM -->
             <section class="settings-card" id="system">

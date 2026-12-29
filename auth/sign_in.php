@@ -177,8 +177,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ?>
 
 
-
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -187,7 +185,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign In | Pharmalyze</title>
   <link rel="icon" type="image/png" href="../assets/logo.png">
-
   <link rel="stylesheet" href="../auth.css">
 </head>
 
@@ -202,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <small><?php echo $error; ?></small>
 
     <div class="forgot-link">
-      <a href="forgot_password.php">Forgot Password?</a>
+      <a href="forgot_password">Forgot Password?</a>
     </div>
 
     <input id="button" type="submit" value="Sign In" />

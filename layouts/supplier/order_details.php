@@ -170,6 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ) {
             $error = "Invalid order status change.";
 
+
         } elseif ($new_status === 'delivered') {
 
             // Delivery involves multiple stock updates, so use a transaction.
@@ -179,17 +180,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $conn->begin_transaction();
 
-                // 1. Lock the order and verify that it is still processing.
+                // 1. Lock the order and verify its status and payment.
                 $lock_stmt = mysqli_prepare(
                     $conn,
-                    "SELECT so.status, o.p_id
-                 FROM supplier_orders so
-                 INNER JOIN orders o ON o.id = so.order_id
-                 WHERE so.id = ? AND so.supplier_id = ?
-                 FOR UPDATE"
+                    "SELECT
+                so.status,
+                so.payment_status,
+                o.payment_method,
+                o.p_id
+             FROM supplier_orders so
+             INNER JOIN orders o ON o.id = so.order_id
+             WHERE so.id = ? AND so.supplier_id = ?
+             FOR UPDATE"
                 );
 
-                mysqli_stmt_bind_param($lock_stmt, "ii", $supplier_order_id, $supplier_id);
+                mysqli_stmt_bind_param(
+                    $lock_stmt,
+                    "ii",
+                    $supplier_order_id,
+                    $supplier_id
+                );
+
                 mysqli_stmt_execute($lock_stmt);
 
                 $locked_order = mysqli_fetch_assoc(
@@ -200,34 +211,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception("Order is no longer available for delivery.");
                 }
 
+                // Unpaid online orders must never be delivered.
+                if (
+                    strtolower($locked_order['payment_method']) === 'esewa' &&
+                    $locked_order['payment_status'] !== 'paid'
+                ) {
+                    throw new Exception("Cannot deliver an unpaid eSewa order.");
+                }
+
                 $pharmacy_id = (int) $locked_order['p_id'];
 
-                // 2. Lock the pharmacy record to prevent simultaneous stock updates.
+                // 2. Lock the pharmacy record.
                 $pharmacy_stmt = mysqli_prepare(
                     $conn,
                     "SELECT id FROM pharmacies WHERE id = ? FOR UPDATE"
                 );
 
-                mysqli_stmt_bind_param($pharmacy_stmt, "i", $pharmacy_id);
+                mysqli_stmt_bind_param(
+                    $pharmacy_stmt,
+                    "i",
+                    $pharmacy_id
+                );
+
                 mysqli_stmt_execute($pharmacy_stmt);
 
                 if (!mysqli_fetch_assoc(mysqli_stmt_get_result($pharmacy_stmt))) {
                     throw new Exception("Pharmacy not found.");
                 }
 
-                // 3. Get all medicines included in this supplier order.
+                // 3. Fetch all ordered medicines and supplier-specific stock.
                 $items_stmt = mysqli_prepare(
                     $conn,
-                    "SELECT oi.quantity, sm.batch_id
-                 FROM orders_items oi
-                 INNER JOIN supplier_medicine sm ON sm.sm_id = oi.sm_id
-                 WHERE oi.supplier_order_id = ?
-                   AND sm.s_id = ?
-                 ORDER BY sm.batch_id, oi.id
-                 FOR UPDATE"
+                    "SELECT
+                oi.id,
+                oi.quantity,
+                sm.sm_id,
+                sm.batch_id,
+                sm.quantity AS supplier_stock
+             FROM orders_items oi
+             INNER JOIN supplier_medicine sm
+                ON sm.sm_id = oi.sm_id
+             WHERE oi.supplier_order_id = ?
+               AND sm.s_id = ?
+             ORDER BY sm.batch_id, oi.id
+             FOR UPDATE"
                 );
 
-                mysqli_stmt_bind_param($items_stmt, "ii", $supplier_order_id, $supplier_id);
+                mysqli_stmt_bind_param(
+                    $items_stmt,
+                    "ii",
+                    $supplier_order_id,
+                    $supplier_id
+                );
+
                 mysqli_stmt_execute($items_stmt);
 
                 $items_result = mysqli_stmt_get_result($items_stmt);
@@ -236,26 +272,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception("No medicines found in this order.");
                 }
 
-                // 4. Process each medicine in the order.
+                // 4. Process each ordered medicine.
                 while ($item = mysqli_fetch_assoc($items_result)) {
 
                     $quantity = (int) $item['quantity'];
+                    $sm_id = (int) $item['sm_id'];
                     $batch_id = (int) $item['batch_id'];
 
                     if ($quantity <= 0) {
                         throw new Exception("Invalid medicine quantity.");
                     }
 
-                    // Lock and get the supplier's batch information.
+                    // 5. Get the existing batch details.
                     $batch_stmt = mysqli_prepare(
                         $conn,
-                        "SELECT *
-                     FROM batches
-                     WHERE id = ?
-                     FOR UPDATE"
+                        "SELECT id, medicine_id, batch_number, status
+                 FROM batches
+                 WHERE id = ?
+                 FOR UPDATE"
                     );
 
-                    mysqli_stmt_bind_param($batch_stmt, "i", $batch_id);
+                    mysqli_stmt_bind_param(
+                        $batch_stmt,
+                        "i",
+                        $batch_id
+                    );
+
                     mysqli_stmt_execute($batch_stmt);
 
                     $batch = mysqli_fetch_assoc(
@@ -263,147 +305,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
 
                     if (!$batch) {
-                        throw new Exception("Supplier batch not found.");
+                        throw new Exception("Batch not found.");
                     }
 
-                    // Deduct the delivered quantity from supplier stock.
-                    // The quantity condition prevents negative stock.
+                    // 6. Deduct stock from this supplier only.
+                    // 6. Deduct quantity from supplier stock.
                     $deduct_stmt = mysqli_prepare(
                         $conn,
-                        "UPDATE batches
-                     SET quantity = quantity - ?
-                     WHERE id = ? AND quantity >= ?"
+                        "UPDATE supplier_medicine
+     SET quantity = quantity - ?
+     WHERE sm_id = ?
+       AND s_id = ?
+       AND quantity >= ?"
                     );
 
                     mysqli_stmt_bind_param(
                         $deduct_stmt,
-                        "iii",
+                        "iiii",
                         $quantity,
-                        $batch_id,
+                        $sm_id,
+                        $supplier_id,
                         $quantity
                     );
 
                     mysqli_stmt_execute($deduct_stmt);
 
                     if (mysqli_stmt_affected_rows($deduct_stmt) !== 1) {
-                        throw new Exception(
-                            "Insufficient supplier stock for batch " . $batch['batch_number']
-                        );
+                        throw new Exception("Supplier stock update failed.");
                     }
 
-                    // 5. Check whether the pharmacy already has the same batch.
-                    $pharmacy_batch_stmt = mysqli_prepare(
+                    // 7. Add quantity to pharmacy stock.
+                    $add_stmt = mysqli_prepare(
                         $conn,
-                        "SELECT b.id
-                     FROM pharmacies_medicine pm
-                     INNER JOIN batches b ON b.id = pm.batch_id
-                     WHERE pm.p_id = ?
-                       AND b.medicine_id = ?
-                       AND b.batch_number = ?
-                       AND b.mfg_date <=> ?
-                       AND b.expiry_date <=> ?
-                     LIMIT 1
-                     FOR UPDATE"
+                        "INSERT INTO pharmacies_medicine
+        (p_id, batch_id, quantity)
+     VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+        quantity = quantity + VALUES(quantity)"
                     );
 
                     mysqli_stmt_bind_param(
-                        $pharmacy_batch_stmt,
-                        "iisss",
+                        $add_stmt,
+                        "iii",
                         $pharmacy_id,
-                        $batch['medicine_id'],
-                        $batch['batch_number'],
-                        $batch['mfg_date'],
-                        $batch['expiry_date']
+                        $batch_id,
+                        $quantity
                     );
 
-                    mysqli_stmt_execute($pharmacy_batch_stmt);
-
-                    $existing_batch = mysqli_fetch_assoc(
-                        mysqli_stmt_get_result($pharmacy_batch_stmt)
-                    );
-
-                    if ($existing_batch) {
-
-                        // 6. If the batch exists, simply increase its quantity.
-                        $pharmacy_batch_id = (int) $existing_batch['id'];
-
-                        $add_stmt = mysqli_prepare(
-                            $conn,
-                            "UPDATE batches
-                         SET quantity = quantity + ?
-                         WHERE id = ?"
-                        );
-
-                        mysqli_stmt_bind_param(
-                            $add_stmt,
-                            "ii",
-                            $quantity,
-                            $pharmacy_batch_id
-                        );
-
-                        mysqli_stmt_execute($add_stmt);
-
-                    } else {
-
-                        // 7. Otherwise, create a separate batch for the pharmacy.
-                        $insert_stmt = mysqli_prepare(
-                            $conn,
-                            "INSERT INTO batches (
-                            medicine_id,
-                            batch_number,
-                            mfg_date,
-                            expiry_date,
-                            cost_price,
-                            selling_price,
-                            quantity,
-                            status
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-                        );
-
-                        mysqli_stmt_bind_param(
-                            $insert_stmt,
-                            "isssssis",
-                            $batch['medicine_id'],
-                            $batch['batch_number'],
-                            $batch['mfg_date'],
-                            $batch['expiry_date'],
-                            $batch['cost_price'],
-                            $batch['selling_price'],
-                            $quantity,
-                            $batch['status']
-                        );
-
-                        mysqli_stmt_execute($insert_stmt);
-
-                        // Get the newly created pharmacy batch ID.
-                        $pharmacy_batch_id = mysqli_insert_id($conn);
-
-                        // Link the new batch with the pharmacy.
-                        $link_stmt = mysqli_prepare(
-                            $conn,
-                            "INSERT INTO pharmacies_medicine (p_id, batch_id)
-                         VALUES (?, ?)"
-                        );
-
-                        mysqli_stmt_bind_param(
-                            $link_stmt,
-                            "ii",
-                            $pharmacy_id,
-                            $pharmacy_batch_id
-                        );
-
-                        mysqli_stmt_execute($link_stmt);
-                    }
+                    mysqli_stmt_execute($add_stmt);
                 }
 
-                // 8. Mark the order as delivered after all stock updates succeed.
+                // 8. Mark the order as delivered.
                 $deliver_stmt = mysqli_prepare(
                     $conn,
                     "UPDATE supplier_orders
-                 SET status = 'delivered'
-                 WHERE id = ?
-                   AND supplier_id = ?
-                   AND status = 'processing'"
+             SET status = 'delivered'
+             WHERE id = ?
+               AND supplier_id = ?
+               AND status = 'processing'"
                 );
 
                 mysqli_stmt_bind_param(
@@ -419,15 +378,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception("Could not update delivery status.");
                 }
 
-                // 9. Commit all changes together.
+                // 9. Commit all stock and order changes together.
                 $conn->commit();
 
-                header("Location: order_details.php?id=" . $supplier_order_id . "&updated=1");
+                header(
+                    "Location: order_details?id=" .
+                    $supplier_order_id . "&updated=1"
+                );
                 exit;
 
             } catch (Throwable $e) {
 
-                // If anything fails, undo every database change.
+                // Undo every stock update if anything fails.
                 $conn->rollback();
 
                 error_log("Order delivery error: " . $e->getMessage());
@@ -1297,10 +1259,6 @@ include 'partials/header.php';
                         </div>
 
                     </div>
-
-                    <p class="helper-text">This information is taken from the pharmacy's current profile. If the
-                        pharmacy updates its address, this page will show the updated address for existing orders too.
-                    </p>
 
                 </div>
 

@@ -17,7 +17,7 @@ if (
     !isset($_SESSION['user_role']) ||
     strtolower($_SESSION['user_role']) !== 'pharmacist'
 ) {
-    header("Location: ../dashboard.php");
+    header("Location: ../dashboard");
     exit;
 }
 
@@ -93,15 +93,11 @@ $cartOrder = $result->fetch_assoc();
 
 $stmt->close();
 
-/*
-|--------------------------------------------------------------------------
-| NO CART
-|--------------------------------------------------------------------------
-*/
+/*NO CART*/
 
 if (!$cartOrder) {
     $_SESSION['error_message'] = "Your cart is empty.";
-    header("Location: purchase_cart.php");
+    header("Location: purchase_cart");
     exit;
 }
 
@@ -224,7 +220,7 @@ if (count($cartItems) === 0) {
     $_SESSION['error_message'] =
         "Your cart is empty or the medicines are no longer available.";
 
-    header("Location: purchase_cart.php");
+    header("Location: purchase_cart");
     exit;
 }
 
@@ -249,7 +245,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['error_message'] =
             "Please select a payment method.";
 
-        header("Location: place_order.php");
+        header("Location: place_order");
         exit;
     }
 
@@ -432,11 +428,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $stmt->close();
 
-        /*
-        |--------------------------------------------------------------------------
-        | UPDATE SUPPLIER ORDERS
-        |--------------------------------------------------------------------------
-        */
+        /* UPDATE SUPPLIER ORDERS*/
 
         $stmt = $conn->prepare("
             UPDATE supplier_orders
@@ -470,12 +462,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         */
 
         if ($payment_method === 'cod') {
-
             foreach ($cartItems as $item) {
-
                 $batch_id = (int) $item['batch_id'];
                 $quantity = (int) $item['order_quantity'];
-
                 $stmt = $conn->prepare("
                     UPDATE batches
                     SET quantity = quantity - ?
@@ -529,7 +518,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 " has been placed successfully with Cash on Delivery.";
 
             header(
-                "Location: order_success.php?order_id=" .
+                "Location: order_success?order_id=" .
                 $order_id
             );
 
@@ -568,7 +557,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['error_message'] =
             $e->getMessage();
 
-        header("Location: place_order.php");
+        header("Location: place_order");
         exit;
     }
 }
@@ -1252,7 +1241,7 @@ unset($_SESSION['success_message']);
 
                             <!-- BUTTONS -->
                             <div class="actions">
-                                <a href="purchase_cart.php" class="btn btn-cancel">
+                                <a href="purchase_cart" class="btn btn-cancel">
                                     <i class="fa-solid fa-arrow-left"></i>
                                     Cancel
                                 </a>

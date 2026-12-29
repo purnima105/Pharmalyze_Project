@@ -122,12 +122,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             color: var(--dark);
             min-height: 100vh;
         }
-
-
-        /* =========================
-   PAGE
-========================= */
-
         .page-container {
             min-height: 100vh;
             display: flex;
@@ -135,11 +129,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             justify-content: center;
             padding: 40px 20px;
         }
-
-
-        /* =========================
-   FORM CARD
-========================= */
 
         .form-card {
             width: 100%;
@@ -149,11 +138,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             padding: 35px 40px;
             box-shadow: var(--shadow);
         }
-
-
-        /* =========================
-   HEADER
-========================= */
 
         .form-header {
             display: flex;
@@ -187,11 +171,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             color: var(--gray);
         }
 
-
-        /* =========================
-   ALERTS
-========================= */
-
         .alert {
             display: flex;
             align-items: center;
@@ -213,12 +192,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             color: #c0392b;
             border: 1px solid #f5c6c2;
         }
-
-
-        /* =========================
-   FORM
-========================= */
-
         .form-group {
             margin-bottom: 22px;
         }
@@ -233,11 +206,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         .form-group label span {
             color: var(--danger);
         }
-
-
-        /* =========================
-   INPUT
-========================= */
 
         .input-wrapper {
             position: relative;
@@ -275,11 +243,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             box-shadow: 0 0 0 3px rgba(0, 184, 148, 0.1);
         }
 
-
-        /* =========================
-   TEXTAREA
-========================= */
-
         textarea {
             width: 100%;
             resize: vertical;
@@ -299,11 +262,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             border-color: var(--primary);
             box-shadow: 0 0 0 3px rgba(0, 184, 148, 0.1);
         }
-
-
-        /* =========================
-   SELECT
-========================= */
 
         .select-wrapper {
             position: relative;
@@ -347,11 +305,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             pointer-events: none;
             font-size: 12px;
         }
-
-
-        /* =========================
-   BUTTONS
-========================= */
 
         .form-actions {
             display: flex;
@@ -408,11 +361,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             background: #f9fafb;
         }
 
-
-        /* =========================
-   RESPONSIVE
-========================= */
-
         @media (max-width: 600px) {
 
             .page-container {
@@ -463,7 +411,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 </div>
 
             </div>
-
 
             <!-- Messages -->
 

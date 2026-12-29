@@ -177,7 +177,7 @@ if (isset($_SESSION['user_id'])) {
         .business-btn {
             width: 100%;
             padding: 13px 18px;
-            background: #00B894;
+            background: linear-gradient(135deg, #00b894, #0984e3);
             color: #fff;
             border: none;
             border-radius: 7px;
@@ -189,7 +189,7 @@ if (isset($_SESSION['user_id'])) {
         }
 
         .business-btn:hover {
-            background: #009f80;
+            background: linear-gradient(135deg, #009e7e, #0568b4);
         }
 
         .signin-text {
